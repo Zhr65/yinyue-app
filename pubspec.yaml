@@ -1,0 +1,30 @@
+name: yinyue
+description: 一个内置音源的音乐播放器
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # 音频播放
+  just_audio: ^0.9.40
+  # 后台播放 + 锁屏控制
+  audio_service: ^0.18.15
+  # 状态管理
+  provider: ^6.1.2
+  # 本地存储（token / 偏好）
+  shared_preferences: ^2.2.3
+  # HTTP
+  http: ^1.2.1
+  # 封面取色
+  palette_generator: ^0.3.3+4
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
