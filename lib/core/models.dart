@@ -41,6 +41,17 @@ class Track {
     if (album.isEmpty) return artists;
     return artists.isEmpty ? album : '$artists · $album';
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'artists': artists,
+        'album': album,
+        'coverURL': coverURL,
+        'duration': duration,
+        'fee': fee,
+        '_source': source,
+      };
 }
 
 /// 播放地址。拿到后直接交给播放器，**不要再经过服务器**。
