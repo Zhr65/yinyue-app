@@ -96,8 +96,8 @@ class Skins {
   /// 默认：TuneFree 4.3.9 品红。
   static const tunefree = SkinSpec(
     id: SkinId.tunefree,
-    name: 'TuneFree 品红',
-    desc: 'TuneFree 4.3.9 原版配色 · 品红流体',
+    name: '品红流体',
+    desc: '品红强调色 · 流体背景',
     bg: Color(0xFF141214),
     gradient: [
       Color(0xFF1A1418),

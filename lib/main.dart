@@ -298,7 +298,7 @@ class _MiniPlayer extends StatelessWidget {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        track.artists.isEmpty ? 'TuneFree' : track.artists,
+                        track.artists.isEmpty ? '未知歌手' : track.artists,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
