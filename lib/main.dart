@@ -3,7 +3,7 @@
 /// 启动流程：
 ///   1. 读 SharedPreferences 里的服务器地址、token、皮肤、本地音乐库
 ///   2. 建立 MusicApi / PlayerService / SkinController / LibraryController
-///   3. 进入主界面（底部三 tab：推荐 / 探索 / 我的）
+///   3. 进入主界面（底部三 tab：推荐 / 探索 / 音乐库）
 library;
 
 import 'package:flutter/material.dart';
@@ -19,9 +19,9 @@ import 'core/skin.dart';
 import 'core/skin_scope.dart';
 import 'core/theme.dart';
 import 'features/home_screen.dart';
+import 'features/library_screen.dart';
 import 'features/player_screen.dart';
 import 'features/search_screen.dart';
-import 'features/settings_screen.dart';
 import 'shared/glass.dart';
 import 'shared/widgets.dart';
 
@@ -84,9 +84,7 @@ class YinyueApp extends StatelessWidget {
               title: '音乐',
               debugShowCheckedModeBanner: false,
               theme: AppTheme.of(spec),
-              themeMode: spec.brightness == Brightness.dark
-                  ? ThemeMode.dark
-                  : ThemeMode.light,
+              themeMode: spec.dark ? ThemeMode.dark : ThemeMode.light,
               home: const HomeShell(),
             ),
           );
@@ -106,10 +104,11 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  /// 推荐 / 探索 / 音乐库，与 Coda 的 IOSTab.barItems 一致。
   static const _tabs = [
     GlassTabItem(
-      icon: Icons.auto_awesome_outlined,
-      activeIcon: Icons.auto_awesome_rounded,
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
       label: '推荐',
     ),
     GlassTabItem(
@@ -120,7 +119,7 @@ class _HomeShellState extends State<HomeShell> {
     GlassTabItem(
       icon: Icons.library_music_outlined,
       activeIcon: Icons.library_music_rounded,
-      label: '我的',
+      label: '音乐库',
     ),
   ];
 
@@ -133,21 +132,25 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       extendBody: true,
       backgroundColor: spec.bg,
-      body: IndexedStack(
-        index: _index,
+      body: Stack(
         children: [
-          HomeScreen(onOpenSearch: () => setState(() => _index = 1)),
-          const SearchScreen(),
-          const SettingsScreen(),
+          _page(0, const HomeScreen()),
+          _page(1, SearchScreen(focusRequested: _index == 1)),
+          _page(2, const LibraryScreen()),
         ],
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedSize(
-            duration: const Duration(milliseconds: 320),
+            duration: const Duration(milliseconds: 300),
             curve: Tok.easeOutExpo,
-            child: hasTrack ? _MiniPlayer(player: player) : const SizedBox.shrink(),
+            child: hasTrack
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: Tok.barSpacing),
+                    child: _MiniPlayer(player: player),
+                  )
+                : const SizedBox.shrink(),
           ),
           GlassTabBar(
             index: _index,
@@ -158,9 +161,29 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+
+  /// 页面切换：左右推入，时长 0.38s、曲线 (0.32, 0.72, 0, 1)，与 Coda 一致。
+  Widget _page(int index, Widget child) {
+    final shown = _index == index;
+    final side = index < _index ? -1.0 : 1.0;
+    return AnimatedSlide(
+      offset: shown ? Offset.zero : Offset(side, 0),
+      duration: const Duration(milliseconds: 380),
+      curve: Tok.pageSlide,
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: Opacity(
+          opacity: shown ? 1 : 0,
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
-/// 迷你播放条：封面 + 歌名 + 播放/暂停，点击进入播放页。
+/// 迷你播放条：对应 Coda 的 IOSMiniPlayerBar（legacyOverlay）。
+/// 高 52（40 封面 + 2×6 内边距），玻璃胶囊，封面 40 圆角 6，
+/// 歌名 subheadline semibold，歌手 caption secondary，前后切歌 36pt 热区 20pt 图标。
 class _MiniPlayer extends StatelessWidget {
   const _MiniPlayer({required this.player});
   final PlayerService player;
@@ -173,7 +196,7 @@ class _MiniPlayer extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Tok.tabBarMargin, 0, Tok.tabBarMargin, 8),
+      padding: const EdgeInsets.symmetric(horizontal: Tok.tabBarMargin),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -185,63 +208,100 @@ class _MiniPlayer extends StatelessWidget {
           );
         },
         child: GlassSurface(
-          borderRadius: 16,
-          blur: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              CoverImage(track: track, size: 40, radius: 8),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      track.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge
-                          ?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      track.artists,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(fontSize: 11),
-                    ),
-                  ],
+          borderRadius: 999,
+          blur: 28,
+          shadow: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: TrackCover(
+                    track: track,
+                    radius: Tok.rSmall,
+                    iconSize: 18,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: player.togglePlay,
-                child: StreamBuilder(
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge
+                            ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        track.artists.isEmpty ? 'Coda' : track.artists,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                _MiniButton(icon: Icons.skip_previous_rounded, onTap: player.previous),
+                _MiniButton(
+                  icon: Icons.pause_rounded,
+                  altIcon: Icons.play_arrow_rounded,
                   stream: player.stateStream,
-                  builder: (context, snap) {
-                    final playing = snap.data?.playing ?? false;
-                    return Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: spec.text.withValues(alpha: 0.92),
-                      ),
-                      child: Icon(
-                        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        size: 20,
-                        color: spec.bg,
-                      ),
-                    );
-                  },
+                  onTap: player.togglePlay,
+                  color: spec.accent,
                 ),
-              ),
-            ],
+                _MiniButton(icon: Icons.skip_next_rounded, onTap: player.next),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MiniButton extends StatelessWidget {
+  const _MiniButton({
+    required this.icon,
+    required this.onTap,
+    this.altIcon,
+    this.stream,
+    this.color,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final IconData? altIcon;
+  final Stream<dynamic>? stream;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
+    Widget buildIcon(bool playing) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              altIcon != null ? (playing ? icon : altIcon) : icon,
+              size: 20,
+              color: color ?? spec.text,
+            ),
+          ),
+        );
+
+    if (stream == null) return buildIcon(false);
+    return StreamBuilder<dynamic>(
+      stream: stream,
+      builder: (context, snap) => buildIcon(snap.data?.playing == true),
     );
   }
 }
