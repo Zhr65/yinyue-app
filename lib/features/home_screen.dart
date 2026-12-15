@@ -13,10 +13,11 @@ import '../core/skin_scope.dart';
 import '../core/theme.dart';
 import '../shared/widgets.dart';
 import 'player_screen.dart';
-import 'search_screen.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.onOpenSearch});
+
+  final VoidCallback? onOpenSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -47,19 +48,13 @@ class HomeScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(Tok.sPage, 8, Tok.sPage, 0),
             child: _HeroCard(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const SearchScreen(),
-                  ),
-                );
-              },
+              onTap: () => onOpenSearch?.call(),
             ),
           ),
 
           // 最近播放
           if (recent.isNotEmpty) ...[
-            const SectionHeader(title: '最近播放', action: '查看全部'),
+            const SectionHeader(title: '最近播放'),
             SizedBox(
               height: 178,
               child: ListView.separated(

@@ -78,16 +78,16 @@ class YinyueApp extends StatelessWidget {
       child: Consumer<SkinController>(
         builder: (context, skinCtrl, _) {
           final spec = skinCtrl.skin;
-          return MaterialApp(
-            title: '音乐',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.of(spec),
-            themeMode: spec.brightness == Brightness.dark
-                ? ThemeMode.dark
-                : ThemeMode.light,
-            home: SkinScope(
-              spec: spec,
-              child: const HomeShell(),
+          return SkinScope(
+            spec: spec,
+            child: MaterialApp(
+              title: '音乐',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.of(spec),
+              themeMode: spec.brightness == Brightness.dark
+                  ? ThemeMode.dark
+                  : ThemeMode.light,
+              home: const HomeShell(),
             ),
           );
         },
@@ -135,10 +135,10 @@ class _HomeShellState extends State<HomeShell> {
       backgroundColor: spec.bg,
       body: IndexedStack(
         index: _index,
-        children: const [
-          HomeScreen(),
-          SearchScreen(),
-          SettingsScreen(),
+        children: [
+          HomeScreen(onOpenSearch: () => setState(() => _index = 1)),
+          const SearchScreen(),
+          const SettingsScreen(),
         ],
       ),
       bottomNavigationBar: Column(
