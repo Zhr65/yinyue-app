@@ -1,0 +1,61 @@
+# Codemagic CI/CD —— 编译 + 签名 + 上传 TestFlight
+#
+# 使用前需要在 Codemagic 里配置 3 个 secret（Group 名: appstore_credentials）：
+#   APP_STORE_CONNECT_PRIVATE_KEY  —— App Store Connect API 私钥（.p8 内容）
+#   APP_STORE_CONNECT_KEY_ID       —— Key ID
+#   APP_STORE_CONNECT_ISSUER_ID    —— Issuer ID
+#
+# 这 3 个值在 https://appstoreconnect.apple.com → 用户和访问 → 密钥 里生成，
+# 需要 Apple Developer Program（$99/年）账号。
+#
+# Codemagic 用 GitHub 账号登录即可，仓库已推送到 Zhr65/yinyue-app。
+
+workflows:
+  ios-testflight:
+    name: iOS TestFlight
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - appstore_credentials   # 上面 3 个 secret 放在这个 group
+      flutter: 3.27.4
+      xcode: latest
+      vars:
+        BUNDLE_ID: "com.yinyue.yinyue"
+        TEAM_ID: "$APP_STORE_CONNECT_ISSUER_ID"  # 实际 Team ID 也可单独加 secret
+
+    scripts:
+      - name: 获取依赖
+        script: flutter pub get
+
+      - name: 分析代码
+        script: flutter analyze
+
+      - name: 编译并签名 IPA
+        script: |
+          flutter build ipa --release \
+            --build-name=0.1.0 \
+            --build-number=$CM_BUILD_NR \
+            --export-options-plist=ios/ExportOptions.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      # 上传 TestFlight
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_ID
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: true
+        beta_groups:
+          - App External Testers   # 外部测试组，最多 100 人
+
+      # 同时把 IPA 发到邮件（方便你自己留档）
+      email:
+        recipients:
+          - zhr060703a@qq.com
+        notify:
+          success: true
+          failure: true

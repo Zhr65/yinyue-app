@@ -3,16 +3,14 @@
 <plist version="1.0">
 <dict>
     <key>method</key>
-    <string>development</string>
+    <string>app-store</string>
     <key>signingStyle</key>
-    <string>manual</string>
+    <string>automatic</string>
     <key>teamID</key>
-    <string></string>
-    <key>provisioningProfiles</key>
-    <dict/>
-    <key>stripSwiftSymbols</key>
-    <true/>
+    <string>REPLACE_WITH_YOUR_TEAM_ID</string>
     <key>uploadSymbols</key>
+    <true/>
+    <key>uploadBitcode</key>
     <false/>
 </dict>
 </plist>

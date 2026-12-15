@@ -3,17 +3,24 @@
 /// 关键设计（来自后端实测）：
 ///   /api/play 返回的是**上游 CDN 直链**，不是服务器代理地址。
 ///   所以这里直接把 URL 交给 just_audio，音频走用户自己的带宽。
+///
+/// 另外这里主动配置 AudioSession：
+///   - iOS 必须声明 playback 类别，否则静音开关会静音、锁屏/切后台会停播；
+///   - 打开 audioFocus，让来电/其他 App 播放时正常让路；
+///   - 这是之前 iPhone 上「点了没声音」的直接原因之一。
 library;
 
 import 'dart:async';
 import 'dart:ui' show Size;
 
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color, NetworkImage;
 import 'package:just_audio/just_audio.dart';
 import 'package:palette_generator/palette_generator.dart';
 
 import 'api.dart';
+import 'library.dart';
 import 'models.dart';
 
 /// 封面取色。移植 Coda 的 ArtworkPalette（饱和度加权）。
@@ -29,10 +36,15 @@ class ArtworkColors {
 }
 
 class PlayerService extends ChangeNotifier {
-  PlayerService(this.api);
+  PlayerService(this.api, {this.library});
 
-  final MusicApi api;
+  MusicApi api;
+  final LibraryController? library;
   final AudioPlayer _player = AudioPlayer();
+
+  /// 当前歌曲的 LRC 原文，null 表示没有歌词或还没取到。
+  String? _lyricsRaw;
+  String? get lyricsRaw => _lyricsRaw;
 
   // ---------- 当前状态 ----------
   Track? _current;
@@ -56,7 +68,6 @@ class PlayerService extends ChangeNotifier {
   bool _liked = false;
   bool get liked => _liked;
 
-  /// 当前播放位置（给歌词高亮用）
   Duration _position = Duration.zero;
   Duration get position => _position;
 
@@ -70,18 +81,35 @@ class PlayerService extends ChangeNotifier {
   bool get playing => _player.playing;
 
   StreamSubscription? _completeSub;
+  StreamSubscription? _errorSub;
 
   Future<void> init() async {
+    // iOS 静音键/后台播放的关键：声明为音乐播放会话
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+    } catch (e) {
+      debugPrint('[player] audio session config failed: $e');
+    }
+
     _completeSub = _player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed) {
         next();
       }
     });
+    _errorSub = _player.playbackEventStream.listen(
+      (_) {},
+      onError: (Object e, StackTrace st) {
+        _error = '播放出错：$e';
+        notifyListeners();
+      },
+    );
   }
 
   @override
   void dispose() {
     _completeSub?.cancel();
+    _errorSub?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -113,7 +141,6 @@ class PlayerService extends ChangeNotifier {
   Future<void> next() async {
     if (_queue.isEmpty) return;
     if (_queueIndex + 1 >= _queue.length) {
-      // 循环回第一首
       _queueIndex = 0;
     } else {
       _queueIndex++;
@@ -136,10 +163,17 @@ class PlayerService extends ChangeNotifier {
     _current = track;
     _loading = true;
     _error = null;
-    _liked = false;
+    _liked = library?.isLiked(track.id) ?? false;
     _position = Duration.zero;
     _duration = Duration.zero;
+    _lyricsRaw = null;
     notifyListeners();
+
+    // 记录最近播放（本地持久化）
+    library?.addRecent(track);
+
+    // 歌词异步拉取，不阻塞播放
+    _fetchLyrics(track);
 
     try {
       final info = await api.play(track.id);
@@ -160,6 +194,13 @@ class PlayerService extends ChangeNotifier {
       debugPrint('[play] error: $_error');
       notifyListeners();
     }
+  }
+
+  Future<void> _fetchLyrics(Track track) async {
+    final raw = await api.lyrics(track.id);
+    if (_current?.id != track.id) return;
+    _lyricsRaw = raw;
+    notifyListeners();
   }
 
   Future<void> _extractColors(Track track) async {
@@ -207,12 +248,12 @@ class PlayerService extends ChangeNotifier {
   }
 
   void toggleLike() {
+    final t = _current;
+    if (t == null) return;
     _liked = !_liked;
+    library?.toggleLike(t);
     notifyListeners();
   }
-
-  /// 让外部（歌词组件）能拿到播放进度流
-  Stream<Duration> get position$ => _player.positionStream;
 
   void updatePosition(Duration d) {
     _position = d;

@@ -18,13 +18,13 @@ import 'package:provider/provider.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/player.dart';
+import '../core/skin_scope.dart';
 import '../core/theme.dart';
+import '../shared/widgets.dart';
 import 'lyrics_view.dart';
 
 class PlayerScreen extends StatelessWidget {
-  const PlayerScreen({super.key, required this.lyrics});
-
-  final List<LyricLine> lyrics;
+  const PlayerScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +34,9 @@ class PlayerScreen extends StatelessWidget {
     if (track == null) {
       return const _EmptyPlayer();
     }
+    final lyrics = player.lyricsRaw == null
+        ? <LyricLine>[]
+        : parseLrc(player.lyricsRaw!);
 
     return Stack(
       children: [
@@ -85,60 +88,34 @@ class _FluidBackground extends StatefulWidget {
   State<_FluidBackground> createState() => _FluidBackgroundState();
 }
 
-class _FluidBackgroundState extends State<_FluidBackground>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 20),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
+class _FluidBackgroundState extends State<_FluidBackground> {
   @override
   Widget build(BuildContext context) {
-    final p = widget.colors.primary;
-    final s = widget.colors.secondary;
+    final colors = widget.colors;
+    final bgBase = Color.lerp(colors.secondary, Colors.black, 0.72)!;
+    final p = colors.primary;
+    final s = colors.secondary;
 
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final t = _ctrl.value;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // 底色
-            ColoredBox(color: Color.lerp(s, Colors.black, 0.72)!),
-            // 流动色块
-            _blob(p, Alignment(-0.6 + t * 0.32, -0.7 + t * 0.24), 0.85),
-            _blob(s, Alignment(0.7 - t * 0.28, 0.2 + t * 0.22), 0.72),
-            _blob(p, Alignment(-0.3 + t * 0.24, 0.9 - t * 0.18), 0.62),
-            // 暗角
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.25),
-                  radius: 1.15,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.62),
-                  ],
-                  stops: const [0.32, 1.0],
-                ),
-              ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: bgBase),
+        _blob(p, const Alignment(-0.55, -0.6), 0.75),
+        _blob(s, const Alignment(0.7, 0.35), 0.6),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.25),
+              radius: 1.15,
+              colors: [
+                Colors.transparent,
+                Colors.black.withValues(alpha: 0.62),
+              ],
+              stops: const [0.32, 1.0],
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
@@ -335,8 +312,8 @@ class _CoverPlaceholder extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Tok.accent.withValues(alpha: 0.55),
-            Tok.accentDeep.withValues(alpha: 0.75),
+            TokAccent.fallback.withValues(alpha: 0.55),
+            TokAccent.fallback.withValues(alpha: 0.75),
           ],
         ),
       ),
@@ -632,7 +609,9 @@ class _Controls extends StatelessWidget {
             icon: player.liked
                 ? Icons.favorite_rounded
                 : Icons.favorite_border_rounded,
-            color: player.liked ? Tok.accent : Colors.white.withValues(alpha: 0.80),
+            color: player.liked
+                ? SkinScope.of(context).accent
+                : Colors.white.withValues(alpha: 0.80),
             onTap: player.toggleLike,
           ),
           _FlatButton(
@@ -797,8 +776,8 @@ class _QueueSheet extends StatelessWidget {
                   leading: SizedBox(
                     width: 20,
                     child: active
-                        ? const Icon(Icons.volume_up_rounded,
-                            size: 16, color: Tok.accent)
+                        ? Icon(Icons.volume_up_rounded,
+                            size: 16, color: SkinScope.of(context).accent)
                         : Text('${i + 1}',
                             style: TextStyle(
                               fontSize: 12,
@@ -813,7 +792,7 @@ class _QueueSheet extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       color: active
-                          ? Tok.accent
+                          ? SkinScope.of(context).accent
                           : Colors.white.withValues(alpha: 0.88),
                     ),
                   ),
