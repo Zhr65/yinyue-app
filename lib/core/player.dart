@@ -68,6 +68,18 @@ class PlayerService extends ChangeNotifier {
   bool _liked = false;
   bool get liked => _liked;
 
+  /// 随机播放
+  bool _shuffle = false;
+  bool get shuffleEnabled => _shuffle;
+
+  /// 0 关闭 / 1 列表循环 / 2 单曲循环
+  int _repeat = 1;
+  int get repeatMode => _repeat;
+
+  /// 音量 0..1（对应 Coda 的播放页音量条）
+  double _volume = 1.0;
+  double get volume => _volume;
+
   Duration _position = Duration.zero;
   Duration get position => _position;
 
@@ -94,7 +106,14 @@ class PlayerService extends ChangeNotifier {
 
     _completeSub = _player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed) {
-        next();
+        if (_repeat == 2) {
+          _player.seek(Duration.zero);
+          _player.play();
+        } else if (_repeat == 0 && _queueIndex + 1 >= _queue.length) {
+          _player.pause();
+        } else {
+          next();
+        }
       }
     });
     _errorSub = _player.playbackEventStream.listen(
@@ -140,12 +159,35 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> next() async {
     if (_queue.isEmpty) return;
-    if (_queueIndex + 1 >= _queue.length) {
+    if (_shuffle && _queue.length > 1) {
+      var i = _queueIndex;
+      while (i == _queueIndex) {
+        i = (_queueIndex + 1 + DateTime.now().microsecond % (_queue.length - 1)) %
+            _queue.length;
+      }
+      _queueIndex = i;
+    } else if (_queueIndex + 1 >= _queue.length) {
       _queueIndex = 0;
     } else {
       _queueIndex++;
     }
     await _load(_queue[_queueIndex]);
+  }
+
+  void toggleShuffle() {
+    _shuffle = !_shuffle;
+    notifyListeners();
+  }
+
+  void cycleRepeatMode() {
+    _repeat = (_repeat + 1) % 3;
+    notifyListeners();
+  }
+
+  Future<void> setVolume(double v) async {
+    _volume = v.clamp(0.0, 1.0);
+    await _player.setVolume(_volume);
+    notifyListeners();
   }
 
   Future<void> previous() async {
