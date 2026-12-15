@@ -164,7 +164,7 @@ class _TopBar extends StatelessWidget {
               border: Border.all(color: spec.border, width: 0.5),
             ),
             child: Text(
-              '红源',
+              '音乐源',
               style: theme.textTheme.bodyMedium
                   ?.copyWith(fontSize: 15, color: spec.text),
             ),
@@ -237,7 +237,7 @@ class _FeaturedCards extends StatelessWidget {
                               size: 20, color: Colors.white),
                           const SizedBox(width: 6),
                           const Text(
-                            'TuneFree',
+                            '音乐',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13,
