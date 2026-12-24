@@ -1,16 +1,14 @@
-/// 应用入口。
-///
-/// 底部 4 tab（TuneFree 4.3.9）：探索 / 资料库 / 我的 / 搜索。
-/// 背景为封面驱动的流体色，迷你播放条为玻璃胶囊。
+/// 应用入口：4 个 tab + Coda 深色底 + 实验性视觉效果驱动。
 library;
+
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api.dart';
-import 'core/config.dart';
+import 'core/experimental_preferences.dart';
 import 'core/library.dart';
 import 'core/player.dart';
 import 'core/skin.dart';
@@ -33,13 +31,11 @@ Future<void> main() async {
     ),
   );
 
-  final prefs = await SharedPreferences.getInstance();
-  final server = prefs.getString('server') ?? AppConfig.defaultServer;
-  final token = prefs.getString('token') ?? AppConfig.defaultToken;
-
+  final api = MusicApi();
+  await api.restore();
   final library = await LibraryController.load();
   final skin = await SkinController.load();
-  final api = MusicApi(baseUrl: server, token: token);
+  final experimental = await ExperimentalPreferences.load();
   final player = PlayerService(api, library: library);
   await player.init();
 
@@ -48,6 +44,7 @@ Future<void> main() async {
     player: player,
     library: library,
     skin: skin,
+    experimental: experimental,
   ));
 }
 
@@ -58,21 +55,24 @@ class YinyueApp extends StatelessWidget {
     required this.player,
     required this.library,
     required this.skin,
+    required this.experimental,
   });
 
   final MusicApi api;
   final PlayerService player;
   final LibraryController library;
   final SkinController skin;
+  final ExperimentalPreferences experimental;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        Provider<MusicApi>.value(value: api),
+        ChangeNotifierProvider<MusicApi>.value(value: api),
         ChangeNotifierProvider<PlayerService>.value(value: player),
         ChangeNotifierProvider<LibraryController>.value(value: library),
         ChangeNotifierProvider<SkinController>.value(value: skin),
+        ChangeNotifierProvider<ExperimentalPreferences>.value(value: experimental),
       ],
       child: Consumer<SkinController>(
         builder: (context, skinCtrl, _) {
@@ -83,7 +83,7 @@ class YinyueApp extends StatelessWidget {
               title: '音乐',
               debugShowCheckedModeBanner: false,
               theme: AppTheme.of(spec),
-              themeMode: spec.dark ? ThemeMode.dark : ThemeMode.light,
+              themeMode: ThemeMode.dark,
               home: const HomeShell(),
             ),
           );
@@ -94,16 +94,17 @@ class YinyueApp extends StatelessWidget {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.initialIndex = 0});
+
+  final int initialIndex;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  late int _index = widget.initialIndex;
 
-  /// 探索 / 资料库 / 我的 / 搜索，与 TuneFree 4.3.9 一致。
   static const _tabs = [
     GlassTabItem(
       icon: Icons.explore_outlined,
@@ -132,7 +133,6 @@ class _HomeShellState extends State<HomeShell> {
     final player = context.watch<PlayerService>();
     final spec = SkinScope.of(context);
     final hasTrack = player.current != null;
-
     final pages = [
       ExploreScreen(onOpenSearch: () => setState(() => _index = 3)),
       const LibraryScreen(),
@@ -145,8 +145,7 @@ class _HomeShellState extends State<HomeShell> {
       backgroundColor: spec.bg,
       body: Stack(
         children: [
-          // 全局流体背景
-          const Positioned.fill(child: _FluidBackground()),
+          const Positioned.fill(child: _CodaBackground()),
           IndexedStack(index: _index, children: pages),
         ],
       ),
@@ -154,11 +153,11 @@ class _HomeShellState extends State<HomeShell> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedSize(
-            duration: const Duration(milliseconds: 300),
-            curve: Tok.easeOutExpo,
+            duration: const Duration(milliseconds: 260),
+            curve: Tok.easeOutSoft,
             child: hasTrack
                 ? Padding(
-                    padding: const EdgeInsets.only(bottom: Tok.sSmall),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                     child: _MiniPlayer(player: player),
                   )
                 : const SizedBox.shrink(),
@@ -174,64 +173,88 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// 全局流体背景：封面主色的大色块 + 暗角，暂停时偏灰。
-class _FluidBackground extends StatelessWidget {
-  const _FluidBackground();
+/// Coda 默认纯黑底；仅当「动态流体背景」与「音乐节奏响应」开启时才有封面色流动。
+class _CodaBackground extends StatelessWidget {
+  const _CodaBackground();
 
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
+    final exp = context.watch<ExperimentalPreferences>();
     final spec = SkinScope.of(context);
-    final primary = player.colors.primary;
-    final secondary = player.colors.secondary;
-
-    // 暂停时降饱和，接近中性灰（TuneFree 暂停态实测）
-    final base = spec.dark ? const Color(0xFF141214) : spec.bg;
+    final playing = player.playing && player.current != null;
+    final showFluid = exp.fluidBackground && player.current != null;
+    final base = showFluid
+        ? Color.lerp(spec.bg, player.colors.secondary, 0.55) ?? spec.bg
+        : spec.bg;
 
     return IgnorePointer(
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 800),
-        decoration: BoxDecoration(
-          color: base,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              base,
-              Color.lerp(base, secondary, 0.22) ?? base,
-              Color.lerp(base, primary, 0.14) ?? base,
-            ],
-            stops: const [0.0, 0.6, 1.0],
-          ),
-        ),
+        duration: const Duration(milliseconds: 700),
+        color: base,
         child: Stack(
           children: [
-            Positioned(
-              left: -80,
-              top: -120,
-              child: _blob(primary, 300),
-            ),
-            Positioned(
-              right: -100,
-              bottom: -80,
-              child: _blob(secondary, 340),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _blob(Color color, double size) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: 0.16),
-            color.withValues(alpha: 0),
+            if (showFluid) ...[
+              Positioned(
+                left: -150,
+                top: -180,
+                child: AnimatedContainer(
+                  duration: exp.rhythmReactive
+                      ? const Duration(milliseconds: 420)
+                      : const Duration(milliseconds: 900),
+                  width: playing ? 480 : 420,
+                  height: playing ? 480 : 420,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        player.colors.primary.withValues(
+                            alpha: playing ? 0.34 : 0.24),
+                        player.colors.primary.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: -170,
+                bottom: -150,
+                child: AnimatedContainer(
+                  duration: exp.rhythmReactive
+                      ? const Duration(milliseconds: 520)
+                      : const Duration(milliseconds: 900),
+                  width: playing ? 440 : 390,
+                  height: playing ? 440 : 390,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        player.colors.secondary.withValues(alpha: 0.28),
+                        player.colors.secondary.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ] else
+              // Coda 的极淡冰蓝光斑
+              Positioned(
+                right: -120,
+                top: -140,
+                child: Container(
+                  width: 380,
+                  height: 380,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        const Color(0xFF3A6FD8).withValues(alpha: 0.10),
+                        const Color(0xFF3A6FD8).withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -239,7 +262,7 @@ class _FluidBackground extends StatelessWidget {
   }
 }
 
-/// 迷你播放条：玻璃胶囊，封面 28dp，播放/下一首按钮。
+/// Coda 玻璃胶囊迷你播放器，液态玻璃实验开启时提高模糊与反光。
 class _MiniPlayer extends StatelessWidget {
   const _MiniPlayer({required this.player});
   final PlayerService player;
@@ -249,70 +272,139 @@ class _MiniPlayer extends StatelessWidget {
     final track = player.current;
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final tint = player.colors.primary;
+    final spec = SkinScope.of(context);
+    final exp = context.watch<ExperimentalPreferences>();
+    final tint = exp.fluidBackground ? player.colors.primary : null;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Tok.sPage),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              fullscreenDialog: true,
-              builder: (_) => const PlayerScreen(),
-            ),
-          );
-        },
-        child: GlassSurface(
-          borderRadius: Tok.rPill,
-          blur: 28,
-          shadow: true,
-          tintColor: tint,
-          faceOpacity: 0.16,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: SizedBox(
-            height: 38,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: Tok.miniCover,
-                  height: Tok.miniCover,
-                  child: TrackCover(
-                    track: track,
-                    radius: Tok.rSmall,
-                    iconSize: 16,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        track.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge
-                            ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        track.artists.isEmpty ? '未知歌手' : track.artists,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
-                      ),
+    Widget child = ClipRRect(
+      borderRadius: BorderRadius.circular(Tok.rPill),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: exp.liquidGlassChrome ? 34 : 24,
+          sigmaY: exp.liquidGlassChrome ? 34 : 24,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(
+                alpha: exp.liquidGlassChrome ? 0.52 : 0.42),
+            gradient: tint != null
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      tint.withValues(alpha: 0.28),
+                      Colors.black.withValues(alpha: 0.55),
                     ],
-                  ),
-                ),
-                _MiniBtn(icon: Icons.play_arrow_rounded, onTap: player.togglePlay),
-                _MiniBtn(icon: Icons.skip_next_rounded, onTap: player.next),
-              ],
+                  )
+                : null,
+            border: Border.all(
+              color: exp.liquidGlassChrome
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.12),
+              width: exp.liquidGlassChrome ? 0.9 : 0.6,
             ),
+          ),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 7, 8, 7),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: Tok.miniCover,
+                      height: Tok.miniCover,
+                      child: TrackCover(
+                        track: track,
+                        radius: Tok.rPill,
+                        iconSize: 16,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            track.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.artists.isEmpty ? '未知歌手' : track.artists,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    _MiniBtn(
+                      icon: player.loading
+                          ? Icons.hourglass_top_rounded
+                          : (player.playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded),
+                      onTap: player.togglePlay,
+                    ),
+                    _MiniBtn(
+                      icon: Icons.skip_next_rounded,
+                      onTap: player.next,
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 52,
+                right: 52,
+                bottom: 4,
+                child: StreamBuilder<Duration>(
+                  stream: player.durationStream,
+                  builder: (context, durSnap) {
+                    final total = durSnap.data ?? Duration.zero;
+                    return StreamBuilder<Duration>(
+                      stream: player.positionStream,
+                      builder: (context, posSnap) {
+                        final pos = posSnap.data ?? Duration.zero;
+                        final value = total.inMilliseconds > 0
+                            ? (pos.inMilliseconds / total.inMilliseconds)
+                                .clamp(0.0, 1.0)
+                            : 0.0;
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: value,
+                            minHeight: 2,
+                            backgroundColor:
+                                spec.text.withValues(alpha: 0.10),
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(spec.accent),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => const PlayerScreen(),
+          ),
+        );
+      },
+      child: SizedBox(height: 58, child: child),
     );
   }
 }
@@ -329,8 +421,8 @@ class _MiniBtn extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: 38,
+        height: 38,
         child: Icon(icon, size: 22, color: spec.text),
       ),
     );

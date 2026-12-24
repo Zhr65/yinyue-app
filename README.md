@@ -1,155 +1,64 @@
 # 音乐播放器（Flutter）
 
-内置音源的音乐播放器。UI 按 Coda 的设计语言实现，音频直连第三方 CDN。
+客户端内置音源的音乐播放器：搜索、播放、歌词、登录全部由用户设备直连音乐平台，不经过自建服务器。
 
-## 现在有什么
+## 视觉：对齐 Coda
 
-```
-lib/
-├── main.dart                   应用入口 + 底部 Tab 导航 + 迷你播放条
-├── core/
-│   ├── config.dart             服务器地址和 token（默认值在这里改）
-│   ├── models.dart             Track / PlayInfo
-│   ├── api.dart                与后端通信（搜索 / 取流 / 封面）
-│   ├── player.dart             播放器服务（just_audio + 封面取色）
-│   └── theme.dart              设计令牌，数值取自 Coda 的 Theme.swift
-├── shared/
-│   └── glass.dart              玻璃态表面 + 底部 Tab 栏
-└── features/
-    ├── search_screen.dart      搜索页
-    ├── player_screen.dart      播放页（聚焦歌词方案）
-    ├── lyrics_view.dart        歌词组件（模糊分层 + 逐字扫光）
-    └── settings_screen.dart    设置页（服务器 / token / 连接测试）
-```
+- 纯黑底 + `#EC4949` 强调色 + 极淡冰蓝光斑，无多套主题切换。
+- 「我的」页复刻 Coda 的 `SettingsView` / `MusicAccountsSection`：平台渐变账号卡 + 圆形勾选/减号标记、分组 Form 行（账号管理 / 体验 / 内容与能力 / 实验性功能 / 关于）。
+- 登录复刻 Coda 的 `LoginSheet` / `LoginQRCodeFrame`：平台切换 + 白色 208×208 圆角 14 二维码框 + 状态文案 + 刷新按钮。
+- 底栏与迷你播放器为 Coda 玻璃胶囊。
 
-## 三个设计创新点
+## 实验性功能（逆向自 TuneFreeNext 4.3.9）
 
-**① 歌词模糊分层**
+来自 `appearance_settings_page.dart` 与 `app_preferences_controller.dart` 的 Beta 区块，四项开关均已接线并真实生效：
 
-主流播放器用「降低透明度」区分非当前行。这里改成**高斯模糊**：
+| 开关 | 偏好键 | 效果 |
+|---|---|---|
+| 动态流体背景 | `.experimental_fluid_background` | 背景随当前封面主色流动 |
+| 动态歌曲封面 | `setDynamicArtwork` | 大封面缓慢扫过柔光 |
+| 音乐节奏响应 | `setRhythmReactive` | 播放时背景光晕随状态脉动 |
+| 液态玻璃导航 | `.experimental_liquid_glass_chrome` | 底栏与迷你播放器增强模糊与反光 |
 
-| 距离 | 字号 | 模糊 | 透明度 |
-|---|---|---|---|
-| 当前行 | 26pt | 0 | 1.0 |
-| 相邻 1 行 | 19pt | ~0.95px | 0.44 |
-| 相邻 2 行 | 17pt | ~1.4px | 0.28 |
-| 更远 | 17pt | ~2.2px | 0.16 |
+页面附有原始提示：「实验性视觉效果可能会增加设备耗电与发热。」
 
-越远越虚，像镜头对焦，比单纯变淡更聚焦。
+## 音源（客户端直连）
 
-**② 逐字扫光**
+| 平台 | 搜索 | 歌曲地址 | 歌词 | 登录 |
+|---|---|---|---|---|
+| 网易云音乐 | weapi | weapi（128k / 320k / 无损按可用档位） | weapi | 扫码 |
+| QQ 音乐 | search_for_qq_cp | musicu vkey（登录后可取高音质；未登录 128k 试听） | fcg_query_lyric | 扫码 |
+| 酷我音乐 | search.kuwo.cn | antiserver | songinfoandlrc | 无需登录 |
 
-当前行按演唱进度从左到右点亮，用 `ShaderMask` + 渐变遮罩实现。
+- 网易云加密（AES-128-CBC / ECB、RSA、MD5）在 `lib/core/crypto.dart` 纯 Dart 实现。
+- QQ 扫码登录流程（ptqrshow → ptqrlogin → OAuth → musicu QQLogin）移植自 Coda，登录态以 Cookie 仅保存在本机。
+- 网易云扫码登录使用 eapi `login/qrcode/unikey` + `login/qrcode/client/login`。
 
-**③ 进度条段落点**
+## 构建 iOS IPA
 
-进度条上 6 个小圆点标记段落（主歌/副歌/间奏），播到时点亮。
+IPA 必须在 **macOS + Xcode** 上签名打包（Windows 无法生成）。iOS 工程已配置好 ATS 例外与后台音频，在 Mac 上执行：
 
-## 保留 Coda 的部分
-
-| 元素 | 参数 |
-|---|---|
-| 玻璃底栏 | 高 58 / 圆角 29 / 距底 6 / 面透明度 0.14（暗） |
-| 页面边距 | 20 |
-| 封面圆角 | 22 |
-| 播放键 | 62pt 白色圆形 |
-| 玻璃模糊 | `BackdropFilter` sigma 24-28 |
-
-全部数值在 `core/theme.dart` 的 `Tok` 类里，改一处全局生效。
-
-## 怎么跑起来
-
-**第 1 步：装 Flutter**
-
-```powershell
-# Windows，用 winget（推荐）
-winget install --id=Google.Flutter -e
-
-# 或者手动下载
-# https://docs.flutter.dev/get-started/install/windows
+```bash
+cd D:\AI\coda\app   # 或对应的 macOS 路径
+export TEAM_ID=你的AppleTeamID
+bash Scripts/build-ios-ipa.sh ad-hoc
 ```
 
-装完验证：
+产物：`build/ios/ipa/Runner.ipa`。也支持 `development` / `app-store`。
 
-```powershell
-flutter doctor
-```
-
-**第 2 步：生成平台目录**
-
-我手写了 `lib/`，但 `android/` 和 `ios/` 需要 Flutter 生成（因为包含大量模板文件和签名配置）。
+## 构建 Android APK
 
 ```powershell
 cd D:\AI\coda\app
-flutter create . --org com.yourname --project-name yinyue
-```
-
-这会补齐 `android/`、`ios/`、`web/` 等目录，**不会覆盖你已有的 `lib/` 和 `pubspec.yaml`**。
-
-**第 3 步：装依赖**
-
-```powershell
-flutter pub get
-```
-
-**第 4 步：跑**
-
-```powershell
-# 看有没有设备
-flutter devices
-
-# 跑（需要手机开 USB 调试，或启动模拟器）
-flutter run
-```
-
-## 改服务器地址和 token
-
-两个地方：
-
-**① 编译前进 `lib/core/config.dart` 改默认值**
-
-```dart
-static const String defaultServer = 'http://47.109.90.1:8001';
-static const String defaultToken = '24f1bd1d50e2e9a74c8463ac';
-```
-
-**② 装好 App 后在「设置」页改**（会存到本地，重启生效）
-
-## 打包
-
-**Android APK**（不需要签名配置就能出 debug 包）
-
-```powershell
+$env:JAVA_HOME = 'D:\JAVA\JDK'
 flutter build apk --debug
-# 产物：build\app\outputs\flutter-apk\app-debug.apk
 ```
 
-装到手机：把 APK 传过去，允许「未知来源」安装。
+产物：`build\app\outputs\flutter-apk\app-debug.apk`。
 
-**iOS**（需要 Mac）
+## 注意
 
-```powershell
-flutter build ios --no-codesign
-```
-
-## 已知限制
-
-**① 歌词还没接通**
-
-`player_screen.dart` 里 `PlayerScreen(lyrics: [])` 传的是空列表。后端有 `/api/lyrics/<id>` 端点，但客户端还没调。
-
-接法：搜索页点歌时，先请求歌词，解析成 `List<LyricLine>`，再传给播放页。
-
-LRC 解析函数已经写好（`lyrics_view.dart` 的 `parseLrc`）。
-
-**② 搜索慢**
-
-5-20 秒。因为后端要多源并行查询。UI 有明确的加载提示。
-
-**③ 背景是简化版**
-
-真正的「封面取色 + 流动」在 `_FluidBackground` 里，但流动幅度比 Coda 保守。要更华丽可以调整动画参数。
-
-**④ 没有后台播放**
-
-`just_audio` 本身支持，但需要配 `audio_service` 和平台权限。当前版本切到后台会暂停。
+- 平台 Cookie 存在 SharedPreferences，仅本机使用；播放请求由用户设备直接发往平台。
+- 曲库与会员权益由各音乐平台决定：登录后能播 VIP 曲目，未登录时 QQ 通常只有试听片段。
+- 多人同时使用时各平台仍可能按 IP / 账号做风控，这是平台侧策略。
+- 当前未接入汽水音乐（原生 Guard 签名尚未闭环）。

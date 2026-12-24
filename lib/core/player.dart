@@ -205,7 +205,7 @@ class PlayerService extends ChangeNotifier {
     _current = track;
     _loading = true;
     _error = null;
-    _liked = library?.isLiked(track.id) ?? false;
+    _liked = library?.isLiked(track) ?? false;
     _position = Duration.zero;
     _duration = Duration.zero;
     _lyricsRaw = null;
@@ -218,11 +218,14 @@ class PlayerService extends ChangeNotifier {
     _fetchLyrics(track);
 
     try {
-      final info = await api.play(track.id);
+      final info = await api.play(track);
       debugPrint('[play] ${track.name} → ${info.qualityLabel} '
           '${Uri.parse(info.url).host}');
 
-      await _player.setUrl(info.url);
+      await _player.setUrl(
+        info.url,
+        headers: info.headers.isEmpty ? null : info.headers,
+      );
       await _player.play();
 
       _loading = false;
@@ -239,7 +242,7 @@ class PlayerService extends ChangeNotifier {
   }
 
   Future<void> _fetchLyrics(Track track) async {
-    final raw = await api.lyrics(track.id);
+    final raw = await api.lyrics(track);
     if (_current?.id != track.id) return;
     _lyricsRaw = raw;
     notifyListeners();
@@ -294,6 +297,24 @@ class PlayerService extends ChangeNotifier {
     if (t == null) return;
     _liked = !_liked;
     library?.toggleLike(t);
+    notifyListeners();
+  }
+
+  /// 仅用于 UI 预览 / 测试：注入一首当前歌曲，不触发网络与音频加载。
+  void seedPreview({
+    required Track track,
+    List<Track>? queue,
+    String? lyrics,
+    ArtworkColors? colors,
+  }) {
+    _current = track;
+    _queue = List.of(queue ?? [track]);
+    _queueIndex = 0;
+    _lyricsRaw = lyrics;
+    _colors = colors ?? _colors;
+    _loading = false;
+    _error = null;
+    _liked = library?.isLiked(track) ?? false;
     notifyListeners();
   }
 

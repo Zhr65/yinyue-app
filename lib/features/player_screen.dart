@@ -1,15 +1,7 @@
-/// 播放页，按 TuneFree 4.3.9 实测规格：
-///   顶部收起手柄 34dp
-///   大封面 341dp，圆角 10，垂直偏上
-///   歌名 28sp bold，歌手 15sp/0.65
-///   进度条 3dp + 剩余时间
-///   主播放键 80dp 白色圆，上一首/下一首 64dp
-///   音量条 + 底部工具行（封面/歌词/队列）
-///   背景为封面驱动的流体色。
+/// 播放页 —— 「唱机」布局：唱片从封套右侧滑出 + 方形强调色播放键 + 下划线分栏。
 library;
 
-import 'dart:ui' as ui;
-
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -42,8 +34,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return Scaffold(
         backgroundColor: spec.bg,
         body: Center(
-          child: Text('未在播放',
-              style: TextStyle(color: spec.text.withValues(alpha: 0.5))),
+          child: Text('未在播放', style: TextStyle(color: spec.muted)),
         ),
       );
     }
@@ -55,56 +46,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
         : parseLrc(player.lyricsRaw!);
 
     return Scaffold(
+      backgroundColor: spec.bg,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // 流体背景
-          _FluidBackground(colors: player.colors, cover: cover),
+          _Backdrop(colors: player.colors),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Tok.sPlayer),
-              child: Column(
-                children: [
-                  // 收起手柄
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragEnd: (d) {
-                      if ((d.primaryVelocity ?? 0) > 150) {
-                        Navigator.of(context).maybePop();
-                      }
-                    },
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: SizedBox(
-                      height: 34,
-                      child: Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
+            child: Column(
+              children: [
+                const _TopBar(),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.02),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
                       ),
                     ),
+                    child: _buildPanel(cover, lyrics, player, spec),
                   ),
-
-                  // 内容面板
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      child: _buildPanel(cover, lyrics, player, spec),
-                    ),
-                  ),
-
-                  // 底部控制区
-                  _Controls(
-                    player: player,
-                    panel: _panel,
-                    onPanel: (p) => setState(() => _panel = p),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                ),
+                _BottomArea(
+                  player: player,
+                  panel: _panel,
+                  onPanel: (p) => setState(() => _panel = p),
+                ),
+              ],
             ),
           ),
         ],
@@ -116,21 +90,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       PlayerService player, SkinSpec spec) {
     switch (_panel) {
       case _Panel.lyrics:
-        if (lyrics.isEmpty) {
-          return Center(
-            key: const ValueKey('nolyrics'),
-            child: Text(
-              '暂无歌词',
-              style: TextStyle(color: spec.text.withValues(alpha: 0.5)),
-            ),
-          );
-        }
-        return LyricsView(
+        return Padding(
           key: const ValueKey('lyrics'),
-          lines: lyrics,
-          positionStream: player.positionStream,
-          textColor: spec.text,
-          onSeek: player.seek,
+          padding: const EdgeInsets.symmetric(horizontal: Tok.sPlayer),
+          child: LyricsView(
+            lines: lyrics,
+            positionStream: player.positionStream,
+            textColor: spec.text,
+            accentColor: spec.accent,
+            onSeek: player.seek,
+          ),
         );
       case _Panel.queue:
         return _QueuePanel(key: const ValueKey('queue'), player: player);
@@ -140,7 +109,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           cover: cover,
           name: player.current!.name,
           artist: player.current!.artists,
-          playing: player.playing,
+          sourceName: player.current!.sourceName,
           liked: player.liked,
           onLike: player.toggleLike,
           spec: spec,
@@ -149,81 +118,134 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 }
 
-/// 流体背景：封面主色大色块 + 模糊封面 + 暗角。
-class _FluidBackground extends StatelessWidget {
-  const _FluidBackground({required this.colors, required this.cover});
+/// 背景：墨色 + 细点阵 + 当前封面主色柔光（不使用整张封面模糊）。
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.colors});
   final ArtworkColors colors;
-  final String cover;
 
   @override
   Widget build(BuildContext context) {
-    final base = Color.lerp(colors.secondary, Colors.black, 0.72)!;
+    final spec = SkinScope.of(context);
+    final base = Color.lerp(colors.secondary, spec.bg, 0.88) ?? spec.bg;
     return Stack(
       fit: StackFit.expand,
       children: [
         AnimatedContainer(
-          duration: const Duration(milliseconds: 700),
+          duration: const Duration(milliseconds: 600),
           color: base,
         ),
-        if (cover.isNotEmpty)
-          Opacity(
-            opacity: 0.4,
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-              child: Image.network(
-                cover,
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        Positioned(
+          left: -160,
+          top: -180,
+          child: Container(
+            width: 460,
+            height: 460,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  colors.primary.withValues(alpha: 0.22),
+                  colors.primary.withValues(alpha: 0),
+                ],
               ),
             ),
           ),
-        _blob(colors.primary, const Alignment(-0.6, -0.5), 0.5),
-        _blob(colors.secondary, const Alignment(0.7, 0.5), 0.4),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x33000000), Color(0x99000000)],
+        ),
+        Positioned(
+          right: -180,
+          bottom: -160,
+          child: Container(
+            width: 420,
+            height: 420,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  spec.accent.withValues(alpha: 0.08),
+                  spec.accent.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _PlayGridPainter(
+              color: spec.text.withValues(alpha: spec.dark ? 0.045 : 0.06),
             ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _blob(Color color, Alignment align, double opacity) {
-    return Align(
-      alignment: align,
-      child: FractionallySizedBox(
-        widthFactor: 1.2,
-        heightFactor: 1.0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                color.withValues(alpha: opacity),
-                color.withValues(alpha: 0),
-              ],
+class _PlayGridPainter extends CustomPainter {
+  const _PlayGridPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    const step = 30.0;
+    for (var y = 16.0; y < size.height; y += step) {
+      for (var x = 16.0; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 1.0, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayGridPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            IconButton(
+              splashRadius: 22,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+              onPressed: () => Navigator.of(context).maybePop(),
             ),
-          ),
+            Expanded(
+              child: Center(
+                child: MonoLabel(
+                  'NOW PLAYING',
+                  color: spec.muted,
+                  size: 10.5,
+                  letterSpacing: 2.0,
+                ),
+              ),
+            ),
+            IconButton(
+              splashRadius: 22,
+              icon: const Icon(Icons.more_horiz_rounded, size: 23),
+              onPressed: () {},
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// 封面面板：大封面 341dp + 歌名 + 歌手 + 收藏。
 class _ArtworkPanel extends StatelessWidget {
   const _ArtworkPanel({
     super.key,
     required this.cover,
     required this.name,
     required this.artist,
-    required this.playing,
+    required this.sourceName,
     required this.liked,
     required this.onLike,
     required this.spec,
@@ -232,97 +254,123 @@ class _ArtworkPanel extends StatelessWidget {
   final String cover;
   final String name;
   final String artist;
-  final bool playing;
+  final String sourceName;
   final bool liked;
   final VoidCallback onLike;
   final SkinSpec spec;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final size = box.maxWidth.clamp(0.0, Tok.playerCover);
+        final width = math.min(box.maxWidth, 346.0);
+        final coverSize = width * 0.76;
+        final vinylSize = width * 0.62;
         return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(Tok.sPlayer, 2, Tok.sPlayer, 10),
           child: Column(
             children: [
-              const SizedBox(height: 8),
-              AnimatedScale(
-                scale: playing ? 1.0 : 0.95,
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOutBack,
-                child: Container(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(Tok.rCover),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 36,
-                        offset: const Offset(0, 18),
-                      ),
-                    ],
-                  ),
-                  child: CoverArt(url: cover, radius: Tok.rCover, iconSize: 56),
-                ),
-              ),
-              const SizedBox(height: 40),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
+              SizedBox(
+                width: width,
+                height: coverSize + 16,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.65),
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
+                    // 唱盘
+                    Positioned(
+                      right: 0,
+                      top: 16,
+                      child: CustomPaint(
+                        size: Size.square(vinylSize),
+                        painter: _PlayVinylPainter(accent: spec.accent),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onLike,
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Icon(
-                          liked ? Icons.favorite : Icons.favorite_border,
-                          size: 24,
-                          color: liked ? spec.accent : Colors.white,
+                    // 封套
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: Container(
+                        width: coverSize,
+                        height: coverSize,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(Tok.rCover),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.50),
+                              blurRadius: 34,
+                              offset: const Offset(0, 18),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {},
-                      child: const SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Icon(Icons.more_horiz, size: 24, color: Colors.white),
+                        child: CoverArt(
+                          url: cover,
+                          radius: Tok.rCover,
+                          iconSize: 50,
+                          dynamicEffect: true,
+                        ),
                       ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MonoLabel(
+                          'TRACK / ${sourceName.toUpperCase()}',
+                          color: spec.accent,
+                          size: 9.5,
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontSize: 26,
+                            height: 1.12,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          artist.isEmpty ? '未知歌手' : artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onLike,
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: spec.surface,
+                        borderRadius: BorderRadius.circular(Tok.rSmall),
+                        border: Border.all(color: spec.border, width: 0.7),
+                      ),
+                      child: Icon(
+                        liked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 20,
+                        color: liked ? spec.accent : spec.text,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -332,36 +380,110 @@ class _ArtworkPanel extends StatelessWidget {
   }
 }
 
-/// 队列面板。
+class _PlayVinylPainter extends CustomPainter {
+  const _PlayVinylPainter({required this.accent});
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2;
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF0C0F13));
+    for (var i = 0; i < 10; i++) {
+      canvas.drawCircle(
+        center,
+        radius * (0.95 - i * 0.06),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..color = Colors.white.withValues(alpha: 0.07),
+      );
+    }
+    canvas.drawCircle(
+      center,
+      radius * 0.27,
+      Paint()..color = accent.withValues(alpha: 0.85),
+    );
+    canvas.drawCircle(center, radius * 0.055, Paint()..color = Colors.black87);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayVinylPainter oldDelegate) =>
+      oldDelegate.accent != accent;
+}
+
 class _QueuePanel extends StatelessWidget {
   const _QueuePanel({super.key, required this.player});
   final PlayerService player;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final spec = SkinScope.of(context);
+    final queue = player.queue;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 8),
-        Text(
-          '待播清单',
-          style: TextStyle(color: spec.text.withValues(alpha: 0.6), fontSize: 13),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Tok.sPlayer, 8, Tok.sPlayer, 10),
+          child: Row(
+            children: [
+              MonoLabel('QUEUE', color: spec.accent, size: 10),
+              const SizedBox(width: 9),
+              Text('播放队列', style: theme.textTheme.titleMedium),
+              const SizedBox(width: 8),
+              Text(
+                '${queue.length} 首',
+                style: theme.textTheme.labelSmall,
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
         Expanded(
           child: ListView.builder(
-            itemCount: player.queue.length,
+            padding: const EdgeInsets.fromLTRB(Tok.sPlayer, 0, Tok.sPlayer, 16),
+            itemCount: queue.length,
             itemBuilder: (context, i) {
-              final t = player.queue[i];
+              final t = queue[i];
               final active = i == player.queueIndex;
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => player.playTrack(t, context: player.queue),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: spec.border.withValues(alpha: 0.55),
+                        width: 0.6,
+                      ),
+                    ),
+                  ),
                   child: Row(
                     children: [
+                      SizedBox(
+                        width: 30,
+                        child: Text(
+                          '${i + 1}'.padLeft(2, '0'),
+                          style: AppTheme.mono(
+                            spec,
+                            size: 10.5,
+                            color: active ? spec.accent : spec.muted,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: TrackCover(
+                          track: t,
+                          radius: Tok.rSmall,
+                          iconSize: 15,
+                        ),
+                      ),
+                      const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,29 +492,25 @@ class _QueuePanel extends StatelessWidget {
                               t.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight:
-                                    active ? FontWeight.w600 : FontWeight.w400,
-                                color: active ? spec.accent : Colors.white,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: active ? spec.accent : spec.text,
+                                fontSize: 14,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
                               t.artists,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.white.withValues(alpha: 0.55),
-                              ),
+                              style: theme.textTheme.labelSmall
+                                  ?.copyWith(fontSize: 11.5),
                             ),
                           ],
                         ),
                       ),
                       if (active)
-                        Icon(Icons.volume_up_rounded,
-                            size: 18, color: spec.accent),
+                        Icon(Icons.graphic_eq_rounded,
+                            size: 16, color: spec.accent),
                     ],
                   ),
                 ),
@@ -405,9 +523,8 @@ class _QueuePanel extends StatelessWidget {
   }
 }
 
-/// 底部控制区：进度条 + 走带 + 音量 + 工具行。
-class _Controls extends StatelessWidget {
-  const _Controls({
+class _BottomArea extends StatelessWidget {
+  const _BottomArea({
     required this.player,
     required this.panel,
     required this.onPanel,
@@ -419,154 +536,23 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spec = SkinScope.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _Scrubber(player: player),
-        const SizedBox(height: 16),
-
-        // 走带：上一首 / 播放 / 下一首（TuneFree 主播放键 80dp）
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _Transport(icon: Icons.skip_previous_rounded, size: 40,
-                onTap: player.previous),
-            _PlayButton(player: player),
-            _Transport(icon: Icons.skip_next_rounded, size: 40,
-                onTap: player.next),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        // 音量条
-        _Volume(player: player),
-        const SizedBox(height: 8),
-
-        // 工具行：封面 / 歌词 / 队列
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _Tool(icon: Icons.album_rounded, label: '封面',
-                active: panel == _Panel.artwork,
-                color: spec.accent, onTap: () => onPanel(_Panel.artwork)),
-            _Tool(icon: Icons.format_quote_rounded, label: '歌词',
-                active: panel == _Panel.lyrics,
-                color: spec.accent, onTap: () => onPanel(_Panel.lyrics)),
-            _Tool(icon: Icons.queue_music_rounded, label: '队列',
-                active: panel == _Panel.queue,
-                color: spec.accent, onTap: () => onPanel(_Panel.queue)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _Transport extends StatelessWidget {
-  const _Transport({required this.icon, required this.size, required this.onTap});
-  final IconData icon;
-  final double size;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 64,
-        height: 64,
-        child: Icon(icon, size: size, color: Colors.white),
-      ),
-    );
-  }
-}
-
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.player});
-  final PlayerService player;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: player.togglePlay,
-      child: Container(
-        width: Tok.playButton,
-        height: Tok.playButton,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 20,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
-        child: player.loading
-            ? const Padding(
-                padding: EdgeInsets.all(22),
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: Color(0xFF1D1D1F),
-                ),
-              )
-            : StreamBuilder(
-                stream: player.stateStream,
-                builder: (context, snap) {
-                  final playing = snap.data?.playing ?? false;
-                  return Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: 44,
-                    color: const Color(0xFF1D1D1F),
-                  );
-                },
-              ),
-      ),
-    );
-  }
-}
-
-class _Tool extends StatelessWidget {
-  const _Tool({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.color,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final bool active;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tok.sPlayer, 0, Tok.sPlayer, 6),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 22, color: active ? color : Colors.white.withValues(alpha: 0.6)),
+          _Scrubber(player: player),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: active ? color : Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
+          _Transport(player: player),
+          const SizedBox(height: 10),
+          _PanelTabs(panel: panel, onChanged: onPanel),
+          const SizedBox(height: 4),
         ],
       ),
     );
   }
 }
 
-/// 进度条：3dp 轨道 + 时间，右侧剩余时间。
 class _Scrubber extends StatefulWidget {
   const _Scrubber({required this.player});
   final PlayerService player;
@@ -577,10 +563,11 @@ class _Scrubber extends StatefulWidget {
 
 class _ScrubberState extends State<_Scrubber> {
   bool _dragging = false;
-  double? _dragFraction;
+  double? _dragValue;
 
   @override
   Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
     final p = widget.player;
     return StreamBuilder<Duration>(
       stream: p.durationStream,
@@ -593,91 +580,62 @@ class _ScrubberState extends State<_Scrubber> {
             final live = total.inMilliseconds > 0
                 ? (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0)
                 : 0.0;
-            final fraction = _dragging ? (_dragFraction ?? live) : live;
+            final fraction = _dragging ? (_dragValue ?? live) : live;
+            final shown = total.inMilliseconds > 0 && _dragging
+                ? Duration(
+                    milliseconds: (total.inMilliseconds * fraction).round())
+                : pos;
 
             return Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final width = box.maxWidth;
-                    void update(Offset local) {
-                      setState(() {
-                        _dragging = true;
-                        _dragFraction = (local.dx / width).clamp(0.0, 1.0);
-                      });
-                    }
-
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onHorizontalDragStart: (_) => update(Offset.zero),
-                      onHorizontalDragUpdate: (d) => update(d.localPosition),
-                      onHorizontalDragEnd: (_) {
-                        final f = _dragFraction;
-                        if (f != null && total.inMilliseconds > 0) {
-                          p.seek(Duration(
-                            milliseconds: (total.inMilliseconds * f).round(),
-                          ));
-                        }
-                        setState(() {
-                          _dragging = false;
-                          _dragFraction = null;
-                        });
-                      },
-                      onTapDown: (d) {
-                        if (total.inMilliseconds <= 0) return;
-                        final f = (d.localPosition.dx / width).clamp(0.0, 1.0);
-                        p.seek(Duration(
-                          milliseconds: (total.inMilliseconds * f).round(),
-                        ));
-                      },
-                      child: SizedBox(
-                        height: 20,
-                        child: Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            Container(
-                              height: 3,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            FractionallySizedBox(
-                              widthFactor: fraction,
-                              child: Container(
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                            if (_dragging)
-                              Positioned(
-                                left: (width * fraction - 6).clamp(0.0, width - 12),
-                                child: Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    activeTrackColor: spec.accent,
+                    inactiveTrackColor: spec.text.withValues(alpha: 0.16),
+                    thumbColor: spec.accent,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 5,
+                    ),
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 14,
+                    ),
+                    overlayColor: spec.accent.withValues(alpha: 0.12),
+                  ),
+                  child: Slider(
+                    value: fraction,
+                    onChanged: total.inMilliseconds > 0
+                        ? (v) => setState(() {
+                              _dragging = true;
+                              _dragValue = v;
+                            })
+                        : null,
+                    onChangeEnd: total.inMilliseconds > 0
+                        ? (v) {
+                            p.seek(Duration(
+                              milliseconds:
+                                  (total.inMilliseconds * v).round(),
+                            ));
+                            setState(() {
+                              _dragging = false;
+                              _dragValue = null;
+                            });
+                          }
+                        : null,
+                  ),
                 ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    Text(_fmt(pos), style: _timeStyle()),
-                    const Spacer(),
-                    Text('−${_fmt(total - pos)}', style: _timeStyle()),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Row(
+                    children: [
+                      Text(_fmt(shown), style: _timeStyle(spec)),
+                      const Spacer(),
+                      Text(
+                        _fmt(total > shown ? total - shown : Duration.zero),
+                        style: _timeStyle(spec),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             );
@@ -687,74 +645,208 @@ class _ScrubberState extends State<_Scrubber> {
     );
   }
 
-  TextStyle _timeStyle() => TextStyle(
-        fontSize: 12,
-        color: Colors.white.withValues(alpha: 0.55),
-        fontFeatures: const [ui.FontFeature.tabularFigures()],
+  TextStyle _timeStyle(SkinSpec spec) => AppTheme.mono(
+        spec,
+        size: 10.5,
+        color: spec.muted,
+        letterSpacing: 0.4,
+        weight: FontWeight.w500,
       );
 
-  String _fmt(Duration d) {
-    final safe = d.isNegative ? Duration.zero : d;
-    final m = safe.inMinutes;
-    final s = safe.inSeconds % 60;
+  static String _fmt(Duration d) {
+    if (d.isNegative) d = Duration.zero;
+    final m = d.inMinutes;
+    final s = d.inSeconds % 60;
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 }
 
-/// 音量条。
-class _Volume extends StatelessWidget {
-  const _Volume({required this.player});
+class _Transport extends StatelessWidget {
+  const _Transport({required this.player});
   final PlayerService player;
 
   @override
   Widget build(BuildContext context) {
-    final v = player.volume;
+    final spec = SkinScope.of(context);
+    final accent = spec.accent;
+    final muted = spec.muted;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _IconBtn(
+          icon: Icons.shuffle_rounded,
+          color: player.shuffleEnabled ? accent : muted,
+          size: 20,
+          onTap: player.toggleShuffle,
+        ),
+        _IconBtn(
+          icon: Icons.skip_previous_rounded,
+          color: spec.text,
+          size: 32,
+          onTap: player.previous,
+          padding: 4,
+        ),
+        _PlayPause(player: player),
+        _IconBtn(
+          icon: Icons.skip_next_rounded,
+          color: spec.text,
+          size: 32,
+          onTap: player.next,
+          padding: 4,
+        ),
+        _IconBtn(
+          icon: player.repeatMode == 2
+              ? Icons.repeat_one_rounded
+              : Icons.repeat_rounded,
+          color: player.repeatMode != 0 ? accent : muted,
+          size: 20,
+          onTap: player.cycleRepeatMode,
+        ),
+      ],
+    );
+  }
+}
+
+class _IconBtn extends StatelessWidget {
+  const _IconBtn({
+    required this.icon,
+    required this.color,
+    required this.size,
+    required this.onTap,
+    this.padding = 8,
+  });
+  final IconData icon;
+  final Color color;
+  final double size;
+  final VoidCallback onTap;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.all(padding),
+        child: Icon(icon, size: size, color: color),
+      ),
+    );
+  }
+}
+
+class _PlayPause extends StatelessWidget {
+  const _PlayPause({required this.player});
+  final PlayerService player;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: player.togglePlay,
+      child: Container(
+        width: Tok.playButton,
+        height: Tok.playButton,
+        decoration: BoxDecoration(
+          color: spec.accent,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: spec.accent.withValues(alpha: 0.22),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: player.loading
+            ? Padding(
+                padding: const EdgeInsets.all(22),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: spec.onAccent,
+                ),
+              )
+            : StreamBuilder(
+                stream: player.stateStream,
+                builder: (context, snap) {
+                  final playing = snap.data?.playing ?? false;
+                  return Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    size: 38,
+                    color: spec.onAccent,
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class _PanelTabs extends StatelessWidget {
+  const _PanelTabs({required this.panel, required this.onChanged});
+
+  final _Panel panel;
+  final ValueChanged<_Panel> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
+    final items = <(_Panel, String, String)>[
+      (_Panel.artwork, '01', '封面'),
+      (_Panel.lyrics, '02', '歌词'),
+      (_Panel.queue, '03', '队列'),
+    ];
     return Row(
       children: [
-        Icon(Icons.volume_down_rounded, size: 16,
-            color: Colors.white.withValues(alpha: 0.6)),
-        const SizedBox(width: 10),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final width = box.maxWidth;
-              void set(double x) => player.setVolume((x / width).clamp(0.0, 1.0));
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragUpdate: (d) => set(d.localPosition.dx),
-                onTapDown: (d) => set(d.localPosition.dx),
-                child: SizedBox(
-                  height: 20,
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      Container(
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      FractionallySizedBox(
-                        widthFactor: v,
-                        child: Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(2),
+        for (final item in items)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(item.$1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          item.$2,
+                          style: AppTheme.mono(
+                            spec,
+                            size: 9,
+                            color: panel == item.$1
+                                ? spec.accent
+                                : spec.muted.withValues(alpha: 0.7),
+                            letterSpacing: 0.6,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 5),
+                        Text(
+                          item.$3,
+                          style: TextStyle(
+                            color: panel == item.$1 ? spec.text : spec.muted,
+                            fontSize: 12,
+                            fontWeight: panel == item.$1
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    height: 2,
+                    color: panel == item.$1
+                        ? spec.accent
+                        : Colors.transparent,
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Icon(Icons.volume_up_rounded, size: 16,
-            color: Colors.white.withValues(alpha: 0.6)),
       ],
     );
   }

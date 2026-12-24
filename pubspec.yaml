@@ -17,14 +17,19 @@ dependencies:
   audio_service: ^0.18.15
   # 状态管理
   provider: ^6.1.2
-  # 本地存储（token / 偏好）
+  # 本地存储（偏好）
   shared_preferences: ^2.2.3
   # HTTP
   http: ^1.2.1
   # 封面取色
   palette_generator: ^0.3.3+4
+  # 加密（网易云 weapi/eapi）与登录二维码
+  crypto: ^3.0.3
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^4.0.0
 
 flutter:

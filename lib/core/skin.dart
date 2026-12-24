@@ -19,7 +19,7 @@ class SkinController extends ChangeNotifier {
     final raw = prefs.getString(_prefsKey);
     final id = SkinId.values.firstWhere(
       (e) => e.name == raw,
-      orElse: () => SkinId.tunefree,
+      orElse: () => SkinId.coda,
     );
     return SkinController(Skins.of(id));
   }

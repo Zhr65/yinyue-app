@@ -1,14 +1,12 @@
-/// 底部导航 + 玻璃表面。
-///
-/// TuneFree 4.3.9：底部 4 个 tab（探索 / 资料库 / 我的 / 搜索），
-/// 选中项图标+文字用品红色 #FF375F，未选中为白色 0.8。
-/// 迷你播放条是玻璃胶囊，取当前封面主色染色。
+/// Coda 玻璃底栏：胶囊、选中项 #EC4949、液态玻璃实验增强。
 library;
 
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../core/experimental_preferences.dart';
 import '../core/skin_scope.dart';
 import '../core/theme.dart';
 
@@ -37,32 +35,34 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spec = SkinScope.of(context);
-    final dark = spec.dark;
-    final face = faceOpacity ?? (dark ? 0.14 : 0.10);
+    final exp = context.watch<ExperimentalPreferences>();
+    final blurAmt = exp.liquidGlassChrome ? blur + 10 : blur;
+    final face = faceOpacity ??
+        (exp.liquidGlassChrome ? 0.52 : (spec.dark ? 0.34 : 0.68));
     final radius = BorderRadius.circular(borderRadius);
 
     Widget surface = ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        filter: ui.ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: (dark ? Colors.black : Colors.white).withValues(alpha: face),
-            gradient: tintColor != null
+            color: (spec.dark ? Colors.black : Colors.white)
+                .withValues(alpha: face),
+            gradient: exp.liquidGlassChrome
                 ? LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      tintColor!.withValues(alpha: dark ? 0.30 : 0.12),
-                      tintColor!.withValues(alpha: 0.02),
+                      Colors.white.withValues(alpha: 0.14),
+                      Colors.white.withValues(alpha: 0.02),
                     ],
                   )
                 : null,
             border: Border.all(
               color: Colors.white.withValues(
-                alpha: dark ? 0.14 : 0.20,
-              ),
-              width: 0.6,
+                  alpha: exp.liquidGlassChrome ? 0.22 : 0.12),
+              width: exp.liquidGlassChrome ? 0.9 : 0.6,
             ),
           ),
           child: Padding(
@@ -79,9 +79,9 @@ class GlassSurface extends StatelessWidget {
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.22 : 0.09),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: exp.liquidGlassChrome ? 28 : 16,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -104,7 +104,7 @@ class GlassTabItem {
   });
 }
 
-/// 底部 4 tab 导航（等宽、无独立胶囊背景，整条玻璃）。
+/// Coda 底部胶囊导航。
 class GlassTabBar extends StatelessWidget {
   const GlassTabBar({
     super.key,
@@ -120,22 +120,17 @@ class GlassTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spec = SkinScope.of(context);
-    final inactive = spec.text.withValues(alpha: 0.8);
+    final inactive = spec.text.withValues(alpha: 0.72);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        Tok.sPage,
-        0,
-        Tok.sPage,
-        Tok.navBottom,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: GlassSurface(
         borderRadius: Tok.rPill,
         blur: 28,
         shadow: true,
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: SizedBox(
-          height: Tok.navHeight,
+          height: 56,
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
@@ -147,18 +142,18 @@ class GlassTabBar extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          i == index
-                              ? items[i].activeIcon
-                              : items[i].icon,
+                          i == index ? items[i].activeIcon : items[i].icon,
                           size: 23,
                           color: i == index ? spec.accent : inactive,
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           items[i].label,
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: i == index
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                             color: i == index ? spec.accent : inactive,
                           ),
                         ),

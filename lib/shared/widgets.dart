@@ -1,30 +1,69 @@
-/// TuneFree 风格通用组件（按 4.3.9 实测规格）：
-///   卡片圆角 12，封面圆角 10，封面卡 186dp，
-///   分区标题 17 bold，卡片标题 16 semibold，副标题 14/0.6。
+/// 通用组件 —— 「声场 / Sonic Crate」风格：
+/// 小圆角封面、极细分隔线、等宽编号、方形图标按钮。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api.dart';
+import '../core/experimental_preferences.dart';
 import '../core/models.dart';
 import '../core/skin_scope.dart';
 import '../core/theme.dart';
+
+/// 等宽标签（编号、平台代码、英文 overline）。
+class MonoLabel extends StatelessWidget {
+  const MonoLabel(
+    this.text, {
+    super.key,
+    this.color,
+    this.size = 11,
+    this.weight = FontWeight.w600,
+    this.letterSpacing = 1.2,
+  });
+
+  final String text;
+  final Color? color;
+  final double size;
+  final FontWeight weight;
+  final double letterSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = SkinScope.of(context);
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTheme.mono(
+        spec,
+        size: size,
+        color: color ?? spec.muted,
+        weight: weight,
+        letterSpacing: letterSpacing,
+      ),
+    );
+  }
+}
 
 /// 封面图：URL 为空或失败时用渐变占位。
 class CoverArt extends StatelessWidget {
   const CoverArt({
     super.key,
     required this.url,
-    this.radius = Tok.rCard,
+    this.radius = Tok.rStandard,
     this.iconSize = 24,
     this.fit = BoxFit.cover,
+    this.borderRadius,
+    this.dynamicEffect = false,
   });
 
   final String url;
   final double radius;
   final double iconSize;
   final BoxFit fit;
+  final BorderRadius? borderRadius;
+  final bool dynamicEffect;
 
   @override
   Widget build(BuildContext context) {
@@ -35,14 +74,18 @@ class CoverArt extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            spec.accent.withValues(alpha: 0.30),
-            spec.accent2.withValues(alpha: 0.10),
+            spec.accent.withValues(alpha: 0.22),
+            spec.accent2.withValues(alpha: 0.12),
+            const Color(0xFF171B21),
           ],
         ),
       ),
       child: Center(
-        child: Icon(Icons.music_note,
-            size: iconSize, color: Colors.white.withValues(alpha: 0.45)),
+        child: Icon(
+          Icons.music_note_rounded,
+          size: iconSize,
+          color: Colors.white.withValues(alpha: 0.55),
+        ),
       ),
     );
 
@@ -57,9 +100,68 @@ class CoverArt extends StatelessWidget {
                 progress == null ? child : placeholder,
           );
 
+    final exp = context.watch<ExperimentalPreferences>();
+    final animate = dynamicEffect && exp.dynamicArtwork && url.isNotEmpty;
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: child,
+      borderRadius: borderRadius ?? BorderRadius.circular(radius),
+      child: animate
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                child,
+                const _ArtworkSheen(),
+              ],
+            )
+          : child,
+    );
+  }
+}
+
+/// 动态歌曲封面：缓慢扫过的柔光带（实验性效果）。
+class _ArtworkSheen extends StatefulWidget {
+  const _ArtworkSheen();
+
+  @override
+  State<_ArtworkSheen> createState() => _ArtworkSheenState();
+}
+
+class _ArtworkSheenState extends State<_ArtworkSheen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+        return IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-1.4 + t * 2.8, -0.6),
+                end: Alignment(-0.6 + t * 2.8, 0.6),
+                colors: [
+                  Colors.transparent,
+                  Colors.white.withValues(alpha: 0.13),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.5, 1.0],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -88,7 +190,7 @@ class TrackCover extends StatelessWidget {
   }
 }
 
-/// 固定品牌渐变大卡背景（对应 TuneFree 每日推荐运营位）。
+/// 品牌渐变占位卡（保留给无封面场景）。
 class BrandArtwork extends StatelessWidget {
   const BrandArtwork({
     super.key,
@@ -102,11 +204,11 @@ class BrandArtwork extends StatelessWidget {
   final double radius;
 
   static const _palettes = [
-    [Color(0xFFE52A69), Color(0xFF8E1038)], // 品红
-    [Color(0xFF1550CB), Color(0xFF0A2472)], // 蓝
-    [Color(0xFFFF7A3D), Color(0xFFC93A12)], // 橙
-    [Color(0xFF9B4DFF), Color(0xFF4B1D8F)], // 紫
-    [Color(0xFF1FBFA6), Color(0xFF0B5F58)], // 青
+    [Color(0xFF3E5B3A), Color(0xFF141C18)],
+    [Color(0xFF2F3E7A), Color(0xFF10131F)],
+    [Color(0xFF7A3A2F), Color(0xFF1F1210)],
+    [Color(0xFF5D3B73), Color(0xFF17121D)],
+    [Color(0xFF1F5D5A), Color(0xFF0D1716)],
   ];
 
   @override
@@ -126,47 +228,34 @@ class BrandArtwork extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Positioned(
-              right: -40,
-              top: -60,
+              right: -38,
+              bottom: -46,
               child: Container(
-                width: 220,
-                height: 220,
+                width: 150,
+                height: 150,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.08),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 18,
+                  ),
                 ),
               ),
             ),
-            Positioned(
-              left: -50,
-              bottom: -70,
-              child: Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.black.withValues(alpha: 0.12),
-                ),
+            Center(
+              child: Icon(
+                Icons.album_rounded,
+                size: 56,
+                color: Colors.white.withValues(alpha: 0.28),
               ),
             ),
             if (headline != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      headline!,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 38,
-                        fontWeight: FontWeight.w800,
-                        height: 1.05,
-                      ),
-                    ),
-                  ),
-                ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: MonoLabel(headline!,
+                    color: Colors.white.withValues(alpha: 0.88), size: 11),
               ),
           ],
         ),
@@ -175,86 +264,123 @@ class BrandArtwork extends StatelessWidget {
   }
 }
 
-/// 封面卡：186dp 方图 + 标题 + 副标题，圆角 12。
+/// 封面卡：方图 + 标题 + 副标题，可轻微旋转（唱片收纳盒感）。
 class CoverCard extends StatelessWidget {
   const CoverCard({
     super.key,
     required this.title,
     this.subtitle,
     this.url = '',
-    this.variant = 0,
-    this.headline,
     this.onTap,
+    this.size = Tok.coverShelfItem,
+    this.number,
+    this.angle = 0,
   });
 
   final String title;
   final String? subtitle;
   final String url;
-  final int variant;
-  final String? headline;
   final VoidCallback? onTap;
+  final double size;
+  final String? number;
+  final double angle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(Tok.rCard),
-          child: SizedBox(
-            width: Tok.coverShelfItem,
-            height: Tok.coverShelfItem,
-            child: url.isNotEmpty
-                ? CoverArt(url: url, radius: 0, iconSize: 36)
-                : BrandArtwork(variant: variant, headline: headline, radius: 0),
+    final spec = SkinScope.of(context);
+    final card = SizedBox(
+      width: size,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            children: [
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Tok.rStandard),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.32),
+                      blurRadius: 16,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: CoverArt(url: url, radius: Tok.rStandard, iconSize: 28),
+              ),
+              if (number != null)
+                Positioned(
+                  left: 7,
+                  top: 7,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text(
+                      number!,
+                      style: AppTheme.mono(spec,
+                          size: 9,
+                          color: Colors.white.withValues(alpha: 0.86),
+                          letterSpacing: 0.8),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: Tok.coverShelfItem,
-          child: Text(
+          const SizedBox(height: 9),
+          Text(
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.titleSmall?.copyWith(fontSize: 13.5),
           ),
-        ),
-        if (subtitle != null && subtitle!.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          SizedBox(
-            width: Tok.coverShelfItem,
-            child: Text(
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
               subtitle!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.labelSmall?.copyWith(fontSize: 11.5),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
-
+    if (angle == 0) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: content,
+      child: Transform.rotate(angle: angle, child: card),
     );
   }
 }
 
-/// 分区标题：17 bold，可选「往期」胶囊按钮。
+/// 分区标题：主标题 + 细线 + 右侧文字操作，可选编号。
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
+    this.number,
     this.action,
     this.onAction,
     this.horizontalInset = Tok.sPage,
   });
 
   final String title;
+  final String? number;
   final String? action;
   final VoidCallback? onAction;
   final double horizontalInset;
@@ -267,37 +393,48 @@ class SectionHeader extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: horizontalInset),
       child: Row(
         children: [
+          if (number != null) ...[
+            MonoLabel(number!, color: spec.accent, size: 11.5),
+            const SizedBox(width: 9),
+          ],
+          Text(title, style: theme.textTheme.titleLarge),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.titleLarge,
+            child: Container(
+              height: 1,
+              color: spec.border.withValues(alpha: 0.7),
             ),
           ),
-          if (action != null)
+          if (action != null) ...[
+            const SizedBox(width: 10),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onAction,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: spec.surface,
-                  borderRadius: BorderRadius.circular(Tok.rPill),
-                  border: Border.all(color: spec.border, width: 0.5),
-                ),
-                child: Text(
-                  action!,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(fontSize: 13, color: spec.text),
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    action!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: spec.muted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(width: 1),
+                  Icon(Icons.chevron_right_rounded,
+                      size: 15, color: spec.muted),
+                ],
               ),
             ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// 歌曲行：60dp，封面 46。
+/// 歌曲行：细线分隔、方形小封面、可带等宽序号 / 来源 / VIP。
 class SongRow extends StatelessWidget {
   const SongRow({
     super.key,
@@ -306,6 +443,9 @@ class SongRow extends StatelessWidget {
     this.index,
     this.active = false,
     this.trailing,
+    this.showSource = false,
+    this.horizontalInset = Tok.sPage,
+    this.showDivider = true,
   });
 
   final Track track;
@@ -313,37 +453,59 @@ class SongRow extends StatelessWidget {
   final int? index;
   final bool active;
   final Widget? trailing;
+  final bool showSource;
+  final double horizontalInset;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final spec = SkinScope.of(context);
 
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        height: Tok.trackRowHeight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tok.sPage),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: horizontalInset, vertical: 8),
+          decoration: BoxDecoration(
+            border: showDivider
+                ? Border(
+                    bottom: BorderSide(
+                      color: spec.border.withValues(alpha: 0.55),
+                      width: 0.6,
+                    ),
+                  )
+                : null,
+          ),
           child: Row(
             children: [
-              if (index != null)
+              if (index != null) ...[
                 SizedBox(
-                  width: 26,
+                  width: 28,
                   child: Text(
-                    '${index! + 1}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
+                    '${(index ?? 0) + 1}'.padLeft(2, '0'),
+                    style: AppTheme.mono(
+                      spec,
+                      size: 11,
+                      color: active ? spec.accent : spec.muted,
+                      weight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                    ),
                   ),
-                )
-              else ...[
-                SizedBox(
-                  width: Tok.trackArtworkSize,
-                  height: Tok.trackArtworkSize,
-                  child: TrackCover(track: track, radius: Tok.rSmall, iconSize: 20),
                 ),
-                const SizedBox(width: Tok.sControl),
+                const SizedBox(width: 4),
               ],
+              SizedBox(
+                width: Tok.trackArtworkSize,
+                height: Tok.trackArtworkSize,
+                child: TrackCover(
+                  track: track,
+                  radius: Tok.rSmall,
+                  iconSize: 17,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -353,7 +515,7 @@ class SongRow extends StatelessWidget {
                       track.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
+                      style: theme.textTheme.titleSmall?.copyWith(
                         color: active ? spec.accent : null,
                       ),
                     ),
@@ -362,20 +524,55 @@ class SongRow extends StatelessWidget {
                       track.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 11.5),
                     ),
                   ],
                 ),
               ),
-              trailing ??
-                  (track.fee == 1
-                      ? Text('VIP',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: spec.accent,
-                          ))
-                      : const SizedBox.shrink()),
+              if (showSource)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: MonoLabel(
+                    track.sourceName.toUpperCase(),
+                    size: 8.5,
+                    letterSpacing: 0.6,
+                    color: spec.muted.withValues(alpha: 0.75),
+                  ),
+                ),
+              if (trailing != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: trailing,
+                )
+              else if (active)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Icon(Icons.graphic_eq_rounded,
+                      size: 15, color: spec.accent),
+                )
+              else if (track.fee == 1)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: spec.accent.withValues(alpha: 0.55),
+                        width: 0.7,
+                      ),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text(
+                      'VIP',
+                      style: AppTheme.mono(spec,
+                          size: 8,
+                          color: spec.accent,
+                          weight: FontWeight.w700,
+                          letterSpacing: 0.4),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -384,56 +581,71 @@ class SongRow extends StatelessWidget {
   }
 }
 
-/// 页面标题（17 semibold，居中在内容顶部）。
+/// 页面大标题：等宽 overline + 粗标题 + 副标题。
 class PageTitle extends StatelessWidget {
   const PageTitle(
     this.title, {
     super.key,
+    this.overline,
+    this.subtitle,
     this.leading,
     this.trailing,
-    this.center = false,
   });
 
   final String title;
+  final String? overline;
+  final String? subtitle;
   final Widget? leading;
   final Widget? trailing;
-  final bool center;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = SkinScope.of(context);
     final topInset = MediaQuery.of(context).padding.top;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-          Tok.sPage, topInset + 8, Tok.sPage, Tok.sComponent),
+          Tok.sPage, topInset + 14, Tok.sPage, Tok.sComponent),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (leading != null) leading! else const SizedBox(width: 44),
+          if (leading != null) ...[leading!, const SizedBox(width: 10)],
           Expanded(
-            child: Text(
-              title,
-              textAlign: center ? TextAlign.center : TextAlign.left,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.headlineSmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (overline != null) ...[
+                  MonoLabel(overline!, color: spec.accent, size: 10.5),
+                  const SizedBox(height: 6),
+                ],
+                Text(title, style: theme.textTheme.headlineSmall),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 5),
+                  Text(subtitle!, style: theme.textTheme.labelSmall),
+                ],
+              ],
             ),
           ),
-          if (trailing != null) trailing! else const SizedBox(width: 44),
+          if (trailing != null) ...[
+            const SizedBox(width: 10),
+            trailing!,
+          ],
         ],
       ),
     );
   }
 }
 
-/// 圆形图标按钮（44dp）。
+/// 方形圆角图标按钮（替代 TuneFree 的圆形按钮）。
 class CircleIconButton extends StatelessWidget {
   const CircleIconButton({
     super.key,
     required this.icon,
     required this.onTap,
-    this.size = 44,
+    this.size = 40,
     this.color,
-    this.filled = false,
+    this.filled = true,
   });
 
   final IconData icon;
@@ -453,11 +665,13 @@ class CircleIconButton extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          borderRadius: BorderRadius.circular(Tok.rIconTile),
           color: filled ? spec.surface : Colors.transparent,
-          border: filled ? Border.all(color: spec.border, width: 0.5) : null,
+          border: filled
+              ? Border.all(color: spec.border, width: 0.7)
+              : null,
         ),
-        child: Icon(icon, size: size * 0.5, color: c),
+        child: Icon(icon, size: size * 0.48, color: c),
       ),
     );
   }
@@ -470,31 +684,59 @@ class EmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final spec = SkinScope.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 40,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.3)),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: spec.surface,
+                borderRadius: BorderRadius.circular(Tok.rCard),
+                border: Border.all(color: spec.border, width: 0.7),
+              ),
+              child: Icon(icon, size: 26, color: spec.muted),
+            ),
             const SizedBox(height: 16),
-            Text(title, style: theme.textTheme.titleSmall),
+            Text(title, style: theme.textTheme.titleMedium),
             if (subtitle != null) ...[
-              const SizedBox(height: 8),
-              Text(subtitle!,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall),
+              const SizedBox(height: 7),
+              Text(
+                subtitle!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: spec.accent,
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: Text(actionLabel!),
+              ),
             ],
           ],
         ),
@@ -503,8 +745,8 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// 骨架占位。
-class Skeleton extends StatelessWidget {
+/// 骨架占位（呼吸感）。
+class Skeleton extends StatefulWidget {
   const Skeleton({
     super.key,
     this.radius = Tok.rCard,
@@ -517,13 +759,36 @@ class Skeleton extends StatelessWidget {
   final double? height;
 
   @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(radius),
+    final base = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.06);
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.55, end: 1.0).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      ),
+      child: Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: base,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
       ),
     );
   }

@@ -18,6 +18,13 @@ class LibraryController extends ChangeNotifier {
   List<Track> _liked = [];
   List<Track> get liked => List.unmodifiable(_liked);
 
+  /// 仅用于 UI 预览 / 测试。
+  void seedPreview({List<Track>? recent, List<Track>? liked}) {
+    _recent = List.of(recent ?? const []);
+    _liked = List.of(liked ?? const []);
+    notifyListeners();
+  }
+
   static Future<LibraryController> load() async {
     final c = LibraryController();
     final prefs = await SharedPreferences.getInstance();
@@ -31,18 +38,19 @@ class LibraryController extends ChangeNotifier {
     try {
       final rows = jsonDecode(raw) as List;
       return rows
-          .whereType<Map<String, dynamic>>()
-          .map(Track.fromJson)
+          .whereType<Map>()
+          .map((e) => Track.fromJson(Map<String, dynamic>.from(e)))
+          .where((t) => t.id.isNotEmpty && t.source.isNotEmpty)
           .toList();
     } catch (_) {
       return [];
     }
   }
 
-  bool isLiked(int id) => _liked.any((t) => t.id == id);
+  bool isLiked(Track track) => _liked.any((t) => t.key == track.key);
 
   Future<void> addRecent(Track track) async {
-    _recent.removeWhere((t) => t.id == track.id);
+    _recent.removeWhere((t) => t.key == track.key);
     _recent.insert(0, track);
     if (_recent.length > 50) _recent = _recent.sublist(0, 50);
     notifyListeners();
@@ -50,8 +58,8 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> toggleLike(Track track) async {
-    if (isLiked(track.id)) {
-      _liked.removeWhere((t) => t.id == track.id);
+    if (isLiked(track)) {
+      _liked.removeWhere((t) => t.key == track.key);
     } else {
       _liked.insert(0, track);
     }
