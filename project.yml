@@ -1,0 +1,32 @@
+name: Yinyue
+options:
+  bundleIdPrefix: com.yinyue
+  deploymentTarget:
+    iOS: '16.0'
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    INFOPLIST_FILE: Sources/Info.plist
+    PRODUCT_BUNDLE_IDENTIFIER: com.yinyue.ios
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+
+targets:
+  Yinyue:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          - 'Info.plist'
+    settings:
+      base:
+        INFOPLIST_FILE: Sources/Info.plist

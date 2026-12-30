@@ -1,0 +1,87 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ios]
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Swift 6.1
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.1'
+      - name: Install OpenSSL headers
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Swift typecheck (iOS sources + stubs)
+        run: bash Tests/typecheck_linux.sh
+      - name: Core unit tests (BigInt / weapi / eapi / cookies)
+        run: bash Tests/run_core_tests_linux.sh
+      - name: Offline fixture tests (QQ search / vkey parsing)
+        run: bash Tests/run_fixture_tests_linux.sh
+
+  live-tests:
+    # 外网音源随时可能限流 / 风控，只作信号，不阻塞 IPA。
+    continue-on-error: true
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Swift 6.1
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.1'
+      - name: Install OpenSSL headers
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Live Swift source tests (search / audio bytes / lyrics)
+        run: bash Tests/run_live_sources_linux.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python deps
+        run: pip install requests
+      - name: Live Python integration tests (5 rounds)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python Tests/integration_test.py 5
+
+  build:
+    needs: [core-tests]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build unsigned .app
+        run: |
+          xcodebuild \
+            -project Yinyue.xcodeproj \
+            -scheme Yinyue \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Pack unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Yinyue.app build/Payload/
+          (cd build && zip -qry Yinyue-unsigned.ipa Payload)
+          ls -lh build/Yinyue-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yinyue-unsigned-ipa
+          path: build/Yinyue-unsigned.ipa
+          if-no-files-found: error
