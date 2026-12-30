@@ -25,6 +25,9 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var repeatOn = false
     @Published var position: Double = 0
     @Published var duration: Double = 0
+    @Published var volume: Double = 1.0 {
+        didSet { player?.volume = Float(max(0, min(1, volume))) }
+    }
 
     private var player: AVAudioPlayer?
     private var timer: Timer?
@@ -143,6 +146,7 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
             info.headers.forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
             let data = try await URLSession.shared.data(for: req).0
             let p = try AVAudioPlayer(data: data)
+            p.volume = Float(max(0, min(1, volume)))
             p.isMeteringEnabled = true
             p.delegate = self
             _ = p.prepareToPlay()

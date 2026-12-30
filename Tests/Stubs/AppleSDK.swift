@@ -72,6 +72,7 @@ public class AVAudioPlayer {
     public var duration: TimeInterval = 0
     public var currentTime: TimeInterval = 0
     public var isMeteringEnabled: Bool = false
+    public var volume: Float = 1.0
     public func updateMeters() {}
     public func averagePower(forChannel channel: Int) -> Float { 0 }
     public weak var delegate: AVAudioPlayerDelegate?

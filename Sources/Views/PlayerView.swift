@@ -2,14 +2,16 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// TuneFree 播放页 / 歌词页：大圆角封面 + 白色圆形播放键 + 底部胶囊分段。
+/// TuneFree 播放页（原版 4.3.9 截图结构）：
+/// 顶部拖拽条 → 大封面（10 圆角）→ 歌名/歌手 + 喜欢/更多圆钮 → 细进度条 + 时间 →
+/// 上一首/播放/下一首 → 音量条 → 评论/歌词/队列三个底部工具。
 @MainActor
 struct PlayerView: View {
     @ObservedObject var player: PlayerService
     @ObservedObject var accounts: AccountStore
     @Environment(\.dismiss) private var dismiss
     @State private var panel = 0
-    @State private var shareLyric = false
+    @State private var showMore = false
 
     init(player: PlayerService, accounts: AccountStore) {
         self.player = player
@@ -17,106 +19,222 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        ZStack {
-            Palette.ink.ignoresSafeArea()
-            RadialGradient(
-                colors: [player.dominantColor.opacity(0.34), Palette.accent.opacity(0.08), Palette.accent.opacity(0)],
-                center: UnitPoint(x: 0.16, y: 0.08), startRadius: 0, endRadius: 440
-            ).ignoresSafeArea()
+        GeometryReader { geo in
+            let side = min(geo.size.width * 0.71, geo.size.height * 0.34)
+            ZStack {
+                Palette.ink.ignoresSafeArea()
+                RadialGradient(
+                    colors: [player.dominantColor.opacity(0.62),
+                             Palette.accent.opacity(0.12),
+                             Palette.ink],
+                    center: UnitPoint(x: 0.5, y: 0.30), startRadius: 0, endRadius: max(geo.size.width, geo.size.height) * 0.78
+                ).ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.down").font(.system(size: 24)).foregroundStyle(.white)
-                    }.buttonStyle(PlainButtonStyle())
-                    Spacer()
-                    Text("正在播放").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                    Spacer()
-                    Button { shareLyric = true } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 20)).foregroundStyle(.white)
-                    }.buttonStyle(PlainButtonStyle())
-                }
-                .padding(.horizontal, 16).padding(.top, 8)
+                VStack(spacing: 0) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.42))
+                        .frame(width: 56, height: 4)
+                        .padding(.top, 12)
+                        .padding(.bottom, 10)
 
-                if player.current == nil {
-                    Spacer()
-                    Text("未在播放").foregroundStyle(.secondary)
-                    Spacer()
-                } else {
-                    Spacer(minLength: 16)
-                    if panel == 0 {
-                        CoverImage(url: player.current!.coverURL, radius: 22, dynamicEffect: player.experimental.dynamicArtwork)
-                            .frame(width: 336, height: 336)
-                            .shadow(color: .black.opacity(0.45), radius: 26, y: 14)
-                    } else if panel == 1 {
-                        LyricsView(text: player.lyrics, accent: Palette.accent)
+                    if player.current == nil {
+                        Spacer()
+                        Text("未在播放").font(.system(size: 15)).foregroundStyle(.secondary)
+                        Spacer()
                     } else {
-                        queueList
+                        panelContent(side: side)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: side + 20)
+
+                        Spacer(minLength: 8)
+                        titleBlock
+                        progressBlock
+                        controls
+                        volumeBlock
+                        bottomTools
                     }
-
-                    Spacer(minLength: 12)
-
-                    titleBlock
-                    if let hint = player.sourceHint {
-                        Text(hint).font(TypeRole.caption).foregroundStyle(Palette.accent)
-                    }
-
-                    // TuneFree 细进度条 + 时间
-                    VStack(spacing: 6) {
-                        Slider(value: Binding(
-                            get: { player.duration > 0 ? player.position / player.duration : 0 },
-                            set: { player.seek($0) }
-                        ))
-                        .tint(Palette.accent)
-                        .padding(.horizontal, 10)
-                        HStack {
-                            Text(formatTime(player.position)).font(TypeRole.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(formatTime(player.duration)).font(TypeRole.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-
-                    HStack {
-                        Button { player.toggleShuffle() } label: {
-                            Image(systemName: "shuffle").font(.system(size: 18))
-                                .foregroundStyle(player.shuffleEnabled ? Palette.accent : .secondary)
-                        }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
-                        Button { player.previous() } label: {
-                            Image(systemName: "backward.end.fill").font(.system(size: 30)).foregroundStyle(.white)
-                        }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
-                        Button { player.togglePlay() } label: {
-                            ZStack {
-                                if player.loading {
-                                    ProgressView().tint(.black)
-                                } else {
-                                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 32)).foregroundStyle(.black)
-                                }
-                            }
-                            .frame(width: 70, height: 70)
-                            .background(.white, in: Circle())
-                        }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
-                        Button { player.next() } label: {
-                            Image(systemName: "forward.end.fill").font(.system(size: 30)).foregroundStyle(.white)
-                        }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
-                        Button { player.cycleRepeat() } label: {
-                            Image(systemName: player.repeatOn ? "repeat.one" : "repeat")
-                                .font(.system(size: 18))
-                                .foregroundStyle(player.repeatOn ? Palette.accent : .secondary)
-                        }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
-                    }
-                    .padding(.vertical, 12)
-
-                    segmented
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
                 }
+                .padding(.bottom, 4)
             }
         }
-        .sheet(isPresented: $shareLyric) {
-            LyricShareCard(track: player.current, lyric: player.lyrics)
+        .sheet(isPresented: $showMore) {
+            PlayerMoreSheet(player: player, panel: $panel)
         }
+    }
+
+    @ViewBuilder
+    private func panelContent(side: CGFloat) -> some View {
+        switch panel {
+        case 1:
+            LyricsView(text: player.lyrics, accent: Palette.accent)
+        case 2:
+            queuePanel
+        case 3:
+            commentsPanel
+        default:
+            CoverImage(url: player.current?.coverURL ?? "", radius: 10,
+                       dynamicEffect: player.experimental.dynamicArtwork)
+                .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+        }
+    }
+
+    private var titleBlock: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(player.current?.name ?? "")
+                    .font(.system(size: 26, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(.white)
+                Text(player.current?.artists ?? "")
+                    .font(.system(size: 15))
+                    .lineLimit(1).foregroundStyle(.white.opacity(0.66))
+            }
+            Spacer(minLength: 4)
+            Button { if let t = player.current { player.toggleLike(t) } } label: {
+                Image(systemName: (player.current != nil && player.liked.contains(player.current!.key))
+                      ? "heart.fill" : "heart")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white.opacity(0.13), in: Circle())
+            }.buttonStyle(PlainButtonStyle())
+            Button { showMore = true } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white.opacity(0.13), in: Circle())
+            }.buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var progressBlock: some View {
+        VStack(spacing: 7) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.22))
+                        .frame(height: 3)
+                    Capsule().fill(Color.white)
+                        .frame(width: max(0, g.size.width * fraction), height: 3)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let f = min(max(value.location.x / max(g.size.width, 1), 0), 1)
+                            player.seek(f)
+                        }
+                )
+            }
+            .frame(height: 18)
+
+            HStack {
+                Text(formatTime(player.position)).font(.system(size: 12))
+                Spacer()
+                Text("-\(formatTime(max(player.duration - player.position, 0)))").font(.system(size: 12))
+            }
+            .foregroundStyle(.white.opacity(0.62))
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 14)
+    }
+
+    private var fraction: Double {
+        player.duration > 0 ? min(max(player.position / player.duration, 0), 1) : 0
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            Button { player.previous() } label: {
+                Image(systemName: "backward.end.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 80, height: 80)
+            }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
+
+            Button { player.togglePlay() } label: {
+                ZStack {
+                    if player.loading {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 80, height: 80)
+                .contentShape(Circle())
+            }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
+
+            Button { player.next() } label: {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 80, height: 80)
+            }.buttonStyle(PlainButtonStyle()).frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 6)
+    }
+
+    private var volumeBlock: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+            Slider(value: $player.volume, in: 0...1).tint(.white)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 2)
+    }
+
+    private var bottomTools: some View {
+        HStack(spacing: 0) {
+            toolButton(icon: "bubble.left", panel: 3, label: "评论")
+            toolButton(icon: "quote.bubble", panel: 1, label: "歌词")
+            toolButton(icon: "list.bullet", panel: 2, label: "播放队列")
+        }
+        .padding(.horizontal, 40)
+        .padding(.top, 8)
+    }
+
+    private func toolButton(icon: String, panel target: Int, label: String) -> some View {
+        Button {
+            panel = (panel == target) ? 0 : target
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(panel == target ? Palette.accent : .white.opacity(0.82))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(label)
+    }
+
+    private var queuePanel: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(player.queue) { t in
+                    TuneFreeTrackRow(track: t, player: player, queue: player.queue)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var commentsPanel: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "bubble.left")
+                .font(.system(size: 34)).foregroundStyle(.white.opacity(0.45))
+            Text("暂无评论").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+            Text("当前音源没有返回评论数据").font(.system(size: 13)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func formatTime(_ t: Double) -> String {
@@ -125,62 +243,58 @@ struct PlayerView: View {
         let s = Int(t) % 60
         return "\(m):\(s < 10 ? "0" : "")\(s)"
     }
+}
 
-    private var titleBlock: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(player.current?.name ?? "").font(.system(size: 24, weight: .bold)).lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    Text(player.current?.artists ?? "").font(TypeRole.body).foregroundStyle(.secondary)
-                    Text(PlatformPalette.shortTag(player.current?.source ?? ""))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Color.white.opacity(0.10), in: Capsule())
-                }
-            }
-            Spacer()
-            Button { if let t = player.current { player.toggleLike(t) } } label: {
-                Image(systemName: (player.current != nil && player.liked.contains(player.current!.key))
-                      ? "heart.fill" : "heart")
-                    .font(.system(size: 20)).foregroundStyle(Palette.accent)
-                    .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.08), in: Circle())
-            }.buttonStyle(PlainButtonStyle())
-        }
-        .padding(.horizontal, 24)
-    }
+/// 播放器「更多」Sheet：把封面/歌词/队列切换集中在这里。
+@MainActor
+struct PlayerMoreSheet: View {
+    @ObservedObject var player: PlayerService
+    @Binding var panel: Int
+    @Environment(\.dismiss) private var dismiss
 
-    private var segmented: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<3, id: \.self) { i in
-                Button { panel = i } label: {
-                    HStack(spacing: 5) {
-                        if i == 0 { Image(systemName: "circle.fill").font(.system(size: 10)) }
-                        else if i == 1 { Image(systemName: "quote.bubble").font(.system(size: 11)) }
-                        else { Image(systemName: "list.bullet").font(.system(size: 11)) }
-                        Text(["封面", "歌词", "队列"][i])
-                            .font(.system(size: 12, weight: panel == i ? .semibold : .medium))
+    var body: some View {
+        NavigationStack {
+            List {
+                if let t = player.current {
+                    Section {
+                        HStack(spacing: 12) {
+                            CoverImage(url: t.coverURL, radius: 8).frame(width: 54, height: 54)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(t.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                                Text(t.artists).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                                Text(player.qualityLabel).font(.system(size: 11)).foregroundStyle(Palette.accent)
+                            }
+                        }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .foregroundStyle(panel == i ? .white : .secondary)
-                    .background(panel == i ? Palette.accent : .clear, in: Capsule())
-                }.buttonStyle(PlainButtonStyle())
+                }
+                Section {
+                    moreRow(icon: "quote.bubble", title: "歌词") { panel = 1; dismiss() }
+                    moreRow(icon: "list.bullet", title: "播放队列") { panel = 2; dismiss() }
+                    moreRow(icon: "bubble.left", title: "评论") { panel = 3; dismiss() }
+                    moreRow(icon: "square.and.arrow.up", title: "分享歌词") { panel = 1; dismiss() }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Palette.ink.ignoresSafeArea())
+            .navigationTitle("更多")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }.foregroundStyle(Palette.accent)
+                }
             }
         }
-        .padding(4)
-        .background(Color.white.opacity(0.08), in: Capsule())
     }
 
-    private var queueList: some View {
-        List {
-            ForEach(Array(player.queue.enumerated()), id: \.element.key) { _, t in
-                TuneFreeTrackRow(track: t, player: player, queue: player.queue)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+    private func moreRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 16)).foregroundStyle(Palette.accent).frame(width: 22)
+                Text(title).font(.system(size: 15)).foregroundStyle(.white)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(.secondary)
             }
-        }.listStyle(PlainListStyle())
+        }.buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -192,7 +306,7 @@ struct LyricsView: View {
     private let focus = 3
 
     var body: some View {
-        ScrollView {
+        ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
                 if text.isEmpty {
                     Text("暂无歌词").foregroundStyle(.secondary)
@@ -212,7 +326,7 @@ struct LyricsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 24).padding(.vertical, 60)
+            .padding(.horizontal, 24).padding(.vertical, 30)
         }
     }
 }

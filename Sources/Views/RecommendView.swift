@@ -2,13 +2,17 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// TuneFree「发现音乐」页：每日推荐 Hero + 最近播放横滑货架 + 为你推荐歌曲行。
+/// TuneFree「探索」页（原版 4.3.9 截图结构）：
+/// 顶部「红源 / 探索」→「专属精选」横滑大卡（每日推荐 / 为你推荐）→「最近播放」186 封面 →
+/// 「此刻想听」玻璃胶囊歌曲行。只保留 Coda 的底部 tab 与登录 Sheet。
 @MainActor
 struct RecommendView: View {
     @ObservedObject var player: PlayerService
     var onOpenSearch: () -> Void
     @State private var daily: [Track] = []
+    @State private var forYou: [Track] = []
     @State private var loading = true
+    @State private var showPast = false
 
     init(player: PlayerService, onOpenSearch: @escaping () -> Void) {
         self.player = player
@@ -27,107 +31,165 @@ struct RecommendView: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 26) {
                 header
-                heroCard
-                if !player.recent.isEmpty { recentShelf }
-                recommendList
-                Spacer(minLength: 160)
+                featuredSection
+                if !player.recent.isEmpty { recentSection }
+                nowSection
+                Spacer(minLength: 170)
             }
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
         .task { await load() }
+        .sheet(isPresented: $showPast) {
+            TrackListSheet(title: "往期推荐", subtitle: "每日推荐 · 历史", tracks: daily, player: player)
+        }
     }
 
+    // MARK: - 顶部：红源 + 居中探索
+
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("发现音乐").font(TypeRole.display)
-                Text("\(greeting)·今天想听点什么").font(TypeRole.meta).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Circle().fill(Palette.accent).frame(width: 10, height: 10)
+                Text("红源").font(.system(size: 17, weight: .semibold))
             }
-            Spacer()
-            Button(action: onOpenSearch) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(0.09), in: Circle())
-            }
-            .buttonStyle(PlainButtonStyle())
+            .frame(width: 84, alignment: .leading)
+            Spacer(minLength: 0)
+            Text("探索").font(.system(size: 17, weight: .semibold))
+            Spacer(minLength: 0)
+            Color.clear.frame(width: 84, height: 1)
         }
         .padding(.horizontal, Palette.S.page)
     }
 
-    /// 每日推荐大卡（暗红渐变 + 白色圆形播放键）。
-    private var heroCard: some View {
-        let names = daily.prefix(3).map { $0.name }.joined(separator: " · ")
-        return Button {
-            if let first = daily.first { player.playTrack(first, context: daily) }
-            else { onOpenSearch() }
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: Palette.Radius.hero, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color(red: 0.42, green: 0.07, blue: 0.16),
-                                 Color(red: 0.12, green: 0.05, blue: 0.08)],
-                        startPoint: .topTrailing, endPoint: .bottomLeading))
-                    .overlay(
-                        RadialGradient(
-                            colors: [Palette.accent.opacity(0.32), Palette.accent.opacity(0)],
-                            center: UnitPoint(x: 0.78, y: 0.25), startRadius: 0, endRadius: 220)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: Palette.Radius.hero, style: .continuous))
-                    .frame(height: 196)
+    // MARK: - 专属精选
 
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("每日推荐").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color.white.opacity(0.16), in: Capsule())
-                    Text("今天想听点什么").font(.system(size: 24, weight: .bold))
-                    Text(names.isEmpty ? "发现好音乐" : names)
-                        .font(TypeRole.meta).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.fill").font(.system(size: 17))
-                            .foregroundStyle(.black)
-                            .frame(width: 36, height: 36)
-                            .background(.white, in: Circle())
-                        Text("播放").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                    }
-                    .padding(.top, 4)
-                }
-                .padding(18)
-            }
-            .padding(.horizontal, Palette.S.page)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var recentShelf: some View {
+    private var featuredSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("最近播放").font(TypeRole.sectionTitle)
+                Text("专属精选").font(.system(size: 24, weight: .bold))
                 Spacer()
-                Button {
-                    if let first = player.recent.first { player.playTrack(first, context: player.recent) }
-                } label: {
-                    HStack(spacing: 2) {
-                        Text("全部").font(TypeRole.caption).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.secondary)
+                Button { showPast = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock").font(.system(size: 12, weight: .semibold))
+                        Text("往期").font(.system(size: 13, weight: .medium))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                     }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color.white.opacity(0.11), in: Capsule())
                 }.buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, Palette.S.page)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 16) {
+                    heroCard(
+                        title: "每日推荐",
+                        subtitle: dailyNames,
+                        meta: "30 首 · 稳一点",
+                        colors: [Color(red: 1.0, green: 0.20, blue: 0.39),
+                                 Color(red: 0.64, green: 0.07, blue: 0.20)],
+                        icon: "waveform",
+                        action: { if let first = daily.first { player.playTrack(first, context: daily) } }
+                    )
+                    heroCard(
+                        title: "为你推荐",
+                        subtitle: forYou.isEmpty ? "连接你的黑源账号，发现更多喜欢" : "根据你最近的播放，换一批",
+                        meta: "30 首 · 换一批",
+                        colors: [Color(red: 0.13, green: 0.42, blue: 0.96),
+                                 Color(red: 0.05, green: 0.15, blue: 0.48)],
+                        icon: "sparkles",
+                        action: {
+                            let list = forYou.isEmpty ? daily : forYou
+                            if let first = list.first { player.playTrack(first, context: list) }
+                        }
+                    )
+                }
+                .padding(.horizontal, Palette.S.page)
+            }
+        }
+    }
+
+    private var dailyNames: String {
+        let names = daily.prefix(3).map { $0.name }.joined(separator: "、")
+        return names.isEmpty ? "发现好音乐" : "从 \(names) 出发，发现更多喜欢"
+    }
+
+    private func heroCard(title: String, subtitle: String, meta: String,
+                          colors: [Color], icon: String,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.18), Color.clear],
+                            center: UnitPoint(x: 0.82, y: 0.12), startRadius: 0, endRadius: 220)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        Image(systemName: icon)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.20), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Text("TuneFreeNext").font(.system(size: 13, weight: .semibold))
+                        Spacer(minLength: 4)
+                        Text("今天 · 周五").font(.system(size: 13)).foregroundStyle(.white.opacity(0.80))
+                    }
+                    Spacer(minLength: 12)
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(title).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                            Text(subtitle).font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.86)).lineLimit(2)
+                            Text(meta).font(.system(size: 13)).foregroundStyle(.white.opacity(0.70)).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(colors.first ?? Palette.accent)
+                            .frame(width: 54, height: 54)
+                            .background(.white, in: Circle())
+                    }
+                }
+                .padding(16)
+            }
+            .frame(width: 300, height: 194)
+            .foregroundStyle(.white)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    // MARK: - 最近播放
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("最近播放")
+                .font(.system(size: 24, weight: .bold))
+                .padding(.horizontal, Palette.S.page)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(player.recent.prefix(10)) { t in
                         Button { player.playTrack(t, context: player.recent) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                CoverImage(url: t.coverURL, radius: 18).frame(width: 146, height: 146)
-                                Text(t.name).font(TypeRole.cardTitle).lineLimit(1).foregroundStyle(.white)
-                                Text(t.artists).font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }.frame(width: 146)
+                            VStack(alignment: .leading, spacing: 7) {
+                                CoverImage(url: t.coverURL, radius: 12)
+                                    .frame(width: 186, height: 186)
+                                Text(t.name)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .lineLimit(1).foregroundStyle(.white)
+                                Text(t.artists)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .frame(width: 186, alignment: .leading)
                         }.buttonStyle(PlainButtonStyle())
                     }
                 }
@@ -136,37 +198,119 @@ struct RecommendView: View {
         }
     }
 
-    private var recommendList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("为你推荐").font(TypeRole.sectionTitle)
-                Spacer()
-                Button {
-                    if let first = daily.first { player.playTrack(first, context: daily) }
-                } label: {
-                    HStack(spacing: 2) {
-                        Text("播放全部").font(TypeRole.caption).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                }.buttonStyle(PlainButtonStyle())
-            }
-            .padding(.horizontal, Palette.S.page)
-            .padding(.bottom, 4)
+    // MARK: - 此刻想听
 
-            if loading {
-                HStack { ProgressView().tint(Palette.accent); Text("正在加载推荐…").font(TypeRole.caption).foregroundStyle(.secondary) }
-                    .padding(.horizontal, Palette.S.page)
-            } else {
-                ForEach(daily.prefix(12)) { t in
-                    TuneFreeTrackRow(track: t, player: player, queue: daily)
+    private var nowSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("此刻想听")
+                .font(.system(size: 24, weight: .bold))
+                .padding(.horizontal, Palette.S.page)
+
+            if loading && daily.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().tint(Palette.accent)
+                    Text("正在加载推荐…").font(.system(size: 13)).foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, Palette.S.page)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(daily.prefix(5)) { t in
+                        nowRow(t)
+                    }
+                }
+                .padding(.horizontal, Palette.S.page)
             }
         }
     }
 
+    private func nowRow(_ t: Track) -> some View {
+        HStack(spacing: 11) {
+            CoverImage(url: t.coverURL, radius: 9).frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t.name).font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1).foregroundStyle(.white)
+                Text(t.artists).font(.system(size: 13))
+                    .foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { player.playTrack(t, context: daily) } label: {
+                Image(systemName: player.current?.key == t.key && player.playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Color.white.opacity(0.13), in: Circle())
+            }.buttonStyle(PlainButtonStyle())
+            Button { player.next() } label: {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Color.white.opacity(0.13), in: Circle())
+            }.buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(player.dominantColor.opacity(0.26))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 0.7)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onTapGesture { player.playTrack(t, context: daily) }
+    }
+
     private func load() async {
-        daily = await MusicSources.search("周杰伦", limit: 15, cookies: player.accounts.cookiesByProvider)
+        let cookies = player.accounts.cookiesByProvider
+        daily = await MusicSources.search("周杰伦", limit: 15, cookies: cookies)
+        if daily.isEmpty {
+            daily = await MusicSources.search("热门歌曲", limit: 15, cookies: cookies)
+        }
+        forYou = await MusicSources.search("华语流行", limit: 15, cookies: cookies)
         loading = false
+    }
+}
+
+/// 通用歌曲列表 Sheet：用于「往期推荐」、播放器更多等轻量二级页。
+@MainActor
+struct TrackListSheet: View {
+    let title: String
+    var subtitle: String = ""
+    let tracks: [Track]
+    @ObservedObject var player: PlayerService
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !subtitle.isEmpty {
+                        Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
+                            .padding(.horizontal, Palette.S.page)
+                    }
+                    if tracks.isEmpty {
+                        Text("暂无歌曲").font(.system(size: 14)).foregroundStyle(.secondary)
+                            .padding(.horizontal, Palette.S.page)
+                    } else {
+                        ForEach(tracks) { t in
+                            TuneFreeTrackRow(track: t, player: player, queue: tracks)
+                        }
+                    }
+                    Spacer(minLength: 80)
+                }
+                .padding(.top, 10)
+            }
+            .background(Palette.ink.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }.foregroundStyle(Palette.accent)
+                }
+            }
+        }
     }
 }
 

@@ -7,7 +7,7 @@
   - 发现音乐（每日推荐 Hero / 最近播放横滑 / 为你推荐歌曲行）、资料库（双统计卡 + 2 列封面网格）、我的（统计卡 + 音乐平台行 + 偏好卡片）、搜索（品红描边搜索框 + 热门搜索胶囊）、播放页（大圆角封面 + 白色圆形播放键 + 底部胶囊分段）、歌词页（当前行高亮 + 周围模糊渐隐）、玻璃胶囊迷你播放器（底部细进度线）
 - **例外 —— tab 栏与登录 Sheet 沿用 Coda**：
   - 玻璃胶囊底栏，选中项 `#EC4949` 高亮（无圆形底）
-  - 扫码登录 Sheet：白色 208×208 圆角二维码框 + 平台切换 + 状态 + 刷新
+  - 扫码登录 Sheet：白色 208×208 圆角二维码框 + 平台切换 + 状态 + 刷新；QQ 支持「QQ 音乐 App」（MQTT WebSocket）与「手机 QQ」（ptlogin2）双通道
 - **底层多平台登录对齐 Coda**：多账号模型 `MusicAccount(id: "provider:userID")`、`AccountStore` 支持同平台多账号切换/启用关闭/有效性校验/会员状态、登录数据按 Coda 的 `LoginTransfer(format: "coda-login", version: 1)` 互通导入导出；QQ 扫码走完整 ptlogin2 → OAuth → musicu QQLogin → 资料/会员，网易云扫码走 eapi 并读取账号资料/会员。
 
 ## 内置音源（用户 IP 直连，不走自建服务器）
@@ -27,6 +27,7 @@ python Tests/integration_test.py 5       # Python 交叉验证 5 轮
 ```
 
 最近实测：类型检查 0 错误；核心单测 28/28；夹具 7/7；Swift 实时源 ALL PASS；Python 5 轮 ALL PASS；CI `core-tests` 与 `build` 成功。
+修复记录：网易云二维码改为 CGImage 渲染（不再空白）；QQ 音乐 App 二维码走 MQTT 协议（不再被识别成专辑）；网易云搜索兼容 `artists/album` 并补封面；酷我歌手反转义；跨平台同名歌曲去重；实验性开关持久化并接入动态流体 / 封面扫光 / 音频电平脉动 / 液态玻璃。
 
 ## 构建 unsigned IPA
 

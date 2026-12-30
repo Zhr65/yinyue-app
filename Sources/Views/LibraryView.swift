@@ -2,7 +2,9 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// TuneFree「资料库」页：双统计卡 + 最近播放 2 列封面网格。
+/// TuneFree「资料库」页（原版 4.3.9 截图结构）：
+/// 顶部居中「资料库」+ 右侧加号；六个入口行（本地音乐 / 收藏的歌单 / 创建的歌单 /
+/// 喜欢的音乐 / 播放历史 / 下载的音乐）；下方「最近添加」2 列封面网格。
 @MainActor
 struct LibraryView: View {
     @ObservedObject var player: PlayerService
@@ -19,34 +21,14 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("资料库").font(TypeRole.display)
-                            Text("本地收藏与最近播放").font(TypeRole.meta).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button { showSearch = true } label: {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 17)).foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
-                                .background(Color.white.opacity(0.09), in: Circle())
-                        }.buttonStyle(PlainButtonStyle())
-                        Button(action: onSettings) {
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 20)).foregroundStyle(Palette.accent)
-                                .frame(width: 36, height: 36)
-                                .background(Color.white.opacity(0.09), in: Circle())
-                        }.buttonStyle(PlainButtonStyle())
-                    }
-                    .padding(.horizontal, Palette.S.page)
-
-                    statCards
-                    recentGrid
-                    Spacer(minLength: 160)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+                    entryList
+                    recentAddedSection
+                    Spacer(minLength: 170)
                 }
-                .padding(.top, 10)
+                .padding(.top, 8)
             }
             .navigationDestination(isPresented: $showSearch) {
                 SearchView(player: player)
@@ -54,84 +36,191 @@ struct LibraryView: View {
         }
     }
 
-    private var statCards: some View {
-        HStack(spacing: 12) {
-            Button {
-                if let first = player.recent.first {
-                    player.playTrack(first, context: player.recent.filter { player.liked.contains($0.key) })
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Image(systemName: "heart.fill").font(.system(size: 20))
+    private var header: some View {
+        ZStack {
+            Text("资料库").font(.system(size: 20, weight: .bold))
+            HStack {
+                Spacer()
+                Button { showSearch = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 24, weight: .regular))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(.white.opacity(0.22), in: Circle())
-                    Spacer()
-                    Text("我喜欢的音乐").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                    Text("\(player.liked.count) 首").font(TypeRole.caption).foregroundStyle(.white.opacity(0.80))
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, minHeight: 156, alignment: .leading)
-                .background(
-                    LinearGradient(colors: [Color(red: 1.0, green: 0.36, blue: 0.42),
-                                            Color(red: 1.0, green: 0.216, blue: 0.373)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }.buttonStyle(PlainButtonStyle())
-
-            Button {
-                if let first = player.recent.first { player.playTrack(first, context: player.recent) }
-            } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Image(systemName: "clock").font(.system(size: 20))
-                        .foregroundStyle(Palette.accent)
-                        .frame(width: 38, height: 38)
-                        .background(Palette.accent.opacity(0.16), in: Circle())
-                    Spacer()
-                    Text("最近播放").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                    Text("\(player.recent.count) 首").font(TypeRole.caption).foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, minHeight: 156, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.hairline, lineWidth: 0.7))
-            }.buttonStyle(PlainButtonStyle())
+                        .frame(width: 44, height: 44)
+                }.buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("添加音乐")
+            }
         }
         .padding(.horizontal, Palette.S.page)
     }
 
-    private var recentGrid: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("最近播放").font(TypeRole.sectionTitle)
-                Spacer()
-                Button {
-                    if let first = player.recent.first { player.playTrack(first, context: player.recent) }
-                } label: {
-                    HStack(spacing: 2) {
-                        Text("播放全部").font(TypeRole.caption).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                }.buttonStyle(PlainButtonStyle())
+    private var entryList: some View {
+        VStack(spacing: 0) {
+            NavigationLink { collectionPage(.local) } label: {
+                entryRow(icon: "folder", title: "本地音乐")
             }
-            .padding(.horizontal, Palette.S.page)
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                      spacing: 18) {
-                ForEach(player.recent.prefix(10)) { t in
-                    Button { player.playTrack(t, context: player.recent) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            CoverImage(url: t.coverURL, radius: 18)
-                                .aspectRatio(1, contentMode: .fit)
-                            Text(t.name).font(TypeRole.cardTitle).lineLimit(1).foregroundStyle(.white)
-                            Text(t.artists).font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }.buttonStyle(PlainButtonStyle())
-                }
+            NavigationLink { collectionPage(.favoritePlaylists) } label: {
+                entryRow(icon: "bookmark.fill", title: "收藏的歌单")
             }
-            .padding(.horizontal, Palette.S.page)
+            NavigationLink { collectionPage(.createdPlaylists) } label: {
+                entryRow(icon: "music.note.list", title: "创建的歌单")
+            }
+            NavigationLink { collectionPage(.liked) } label: {
+                entryRow(icon: "heart.fill", title: "喜欢的音乐")
+            }
+            NavigationLink { collectionPage(.history) } label: {
+                entryRow(icon: "clock.fill", title: "播放历史")
+            }
+            NavigationLink { collectionPage(.downloads) } label: {
+                entryRow(icon: "arrow.down.circle.fill", title: "下载的音乐")
+            }
         }
+        .padding(.horizontal, Palette.S.page)
+    }
+
+    private func entryRow(icon: String, title: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .frame(width: 28, height: 28)
+            Text(title).font(.system(size: 17, weight: .medium)).foregroundStyle(.white)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.32))
+        }
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+    }
+
+    private func collectionPage(_ route: LibraryRoute) -> some View {
+        LibraryCollectionPage(route: route, player: player)
+    }
+
+    private var recentAddedSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("最近添加")
+                .font(.system(size: 24, weight: .bold))
+                .padding(.horizontal, Palette.S.page)
+
+            if player.recent.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 18)).foregroundStyle(.secondary)
+                    Text("播放过的歌曲会出现在这里").font(.system(size: 14)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, Palette.S.page)
+            } else {
+                LazyVGrid(columns: [
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12)
+                ], spacing: 18) {
+                    ForEach(player.recent.prefix(10)) { t in
+                        Button { player.playTrack(t, context: player.recent) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                CoverImage(url: t.coverURL, radius: 12)
+                                    .aspectRatio(1, contentMode: .fit)
+                                Text(t.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .lineLimit(1).foregroundStyle(.white)
+                                Text(t.artists)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }.buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, Palette.S.page)
+            }
+        }
+    }
+}
+
+enum LibraryRoute: String, Hashable {
+    case local, favoritePlaylists, createdPlaylists, liked, history, downloads
+
+    var title: String {
+        switch self {
+        case .local: return "本地音乐"
+        case .favoritePlaylists: return "收藏的歌单"
+        case .createdPlaylists: return "创建的歌单"
+        case .liked: return "喜欢的音乐"
+        case .history: return "播放历史"
+        case .downloads: return "下载的音乐"
+        }
+    }
+
+    var emptyText: String {
+        switch self {
+        case .local: return "还没有扫描到本地音乐"
+        case .favoritePlaylists: return "还没有收藏的歌单"
+        case .createdPlaylists: return "还没有创建的歌单"
+        case .liked: return "在歌曲菜单或播放页点亮红心，歌曲就会出现在这里"
+        case .history: return "播放过的歌曲会出现在这里"
+        case .downloads: return "还没有下载的歌曲"
+        }
+    }
+}
+
+@MainActor
+struct LibraryCollectionPage: View {
+    let route: LibraryRoute
+    @ObservedObject var player: PlayerService
+
+    private var tracks: [Track] {
+        switch route {
+        case .history:
+            return player.recent
+        case .liked:
+            var seen = Set<String>()
+            var out: [Track] = []
+            for t in player.recent + player.queue where player.liked.contains(t.key) && !seen.contains(t.key) {
+                seen.insert(t.key)
+                out.append(t)
+            }
+            return out
+        case .local, .favoritePlaylists, .createdPlaylists, .downloads:
+            return []
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if tracks.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: route == .liked ? "heart" : "music.note")
+                            .font(.system(size: 34)).foregroundStyle(Palette.accent.opacity(0.8))
+                        Text(route.emptyText)
+                            .font(.system(size: 14)).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 90)
+                    .padding(.horizontal, 36)
+                } else {
+                    HStack {
+                        Text("\(tracks.count) 首歌曲").font(.system(size: 13)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { player.playAll(tracks) } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "play.fill").font(.system(size: 11))
+                                Text("播放全部").font(.system(size: 13, weight: .semibold))
+                            }.foregroundStyle(Palette.accent)
+                        }.buttonStyle(PlainButtonStyle())
+                    }
+                    .padding(.horizontal, Palette.S.page).padding(.top, 6)
+                    ForEach(tracks) { t in
+                        TuneFreeTrackRow(track: t, player: player, queue: tracks)
+                    }
+                }
+                Spacer(minLength: 120)
+            }
+            .padding(.top, 8)
+        }
+        .background(Palette.ink.ignoresSafeArea())
+        .navigationTitle(route.title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -174,13 +263,13 @@ struct SearchView: View {
                     .font(TypeRole.body).foregroundStyle(.secondary)
                 Spacer()
             } else {
-                List {
-                    ForEach(Array(results.enumerated()), id: \.element.key) { _, t in
-                        TuneFreeTrackRow(track: t, player: player, queue: results)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(results) { t in
+                            TuneFreeTrackRow(track: t, player: player, queue: results)
+                        }
                     }
-                }.listStyle(PlainListStyle())
+                }
             }
         }
         .padding(.top, 12)

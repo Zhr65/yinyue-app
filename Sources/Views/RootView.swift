@@ -22,8 +22,13 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Palette.ink.ignoresSafeArea()
-            // TuneFree 标志性流体红晕：随当前封面主色流动（实验性开关可增强）
+            // TuneFree 标志性流体红晕：随当前封面主色流动（实验性开关可增强）。
+            // 固定全屏并裁剪，避免 520pt 的流体圆把根布局撑宽导致整页左右被裁。
             FluidBackdrop(player: player)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
             VStack(spacing: 0) {
                 TabView(selection: $tab) {
@@ -40,7 +45,9 @@ struct RootView: View {
                 if player.current != nil { MiniPlayer(player: player, onOpen: { showPlayer = true }) }
                 CapsuleTabBar(tab: $tab, glass: player.experimental.liquidGlassChrome)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $showSettings) {
             SettingsView(accounts: accounts, player: player, onLogin: { showLogin = LoginTarget(id: $0) })
         }

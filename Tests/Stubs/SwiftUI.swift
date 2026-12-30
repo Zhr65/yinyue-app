@@ -20,6 +20,17 @@ public struct Material: ShapeStyle {
     public static let regularMaterial = Material()
     public static let thickMaterial = Material()
 }
+public protocol Gesture {}
+public enum CoordinateSpace { case local, global }
+public struct DragGesture: Gesture {
+    public struct Value {
+        public var location: CGPoint
+        public var translation: CGSize
+    }
+    public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {}
+    public func onChanged(_ action: @escaping (Value) -> Void) -> DragGesture { self }
+    public func onEnded(_ action: @escaping (Value) -> Void) -> DragGesture { self }
+}
 public struct AnyShapeStyle {}
 public struct Animation {
     public static func easeOut(duration: Double) -> Animation { Animation() }
@@ -328,8 +339,10 @@ public extension View {
     func overlay(_ color: Color, in shape: some Shape = Capsule()) -> some View { self }
     func overlay(_ view: some View) -> some View { self }
     func clipShape(_ shape: some Shape) -> some View { self }
+    func clipped(antialiased: Bool = false) -> some View { self }
     func border(_ style: some ShapeStyle, width: CGFloat = 1) -> some View { self }
     func stroke(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { self }
+    func strokeBorder(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { self }
     func fill(_ style: some ShapeStyle) -> some View { self }
     func cornerRadius(_ r: CGFloat, style: RoundedCornerStyle = .continuous) -> some View { self }
     func foregroundStyle(_ style: some ShapeStyle) -> some View { self }
@@ -338,6 +351,8 @@ public extension View {
     func font(_ f: Font?) -> some View { self }
     func opacity(_ o: Double) -> some View { self }
     func lineLimit(_ n: Int?) -> some View { self }
+    func minimumScaleFactor(_ f: CGFloat) -> some View { self }
+    func gesture(_ g: some Gesture) -> some View { self }
     func multilineTextAlignment(_ a: TextAlignment) -> some View { self }
     func shadow(color: Color = .black.opacity(0.2), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { self }
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View { self }
@@ -382,12 +397,17 @@ public extension View {
     func allowsHitTesting(_ enabled: Bool) -> some View { self }
     func scaledToFit() -> some View { self }
     func scaledToFill() -> some View { self }
+    func accessibilityLabel(_ s: String) -> some View { self }
+    func accessibilityValue(_ s: String) -> some View { self }
+    func accessibilityHint(_ s: String) -> some View { self }
+    func labelsHidden() -> some View { self }
 }
 public extension Shape {
     func fill(_ style: some ShapeStyle) -> some View { self }
     func fill(_ color: Color) -> some View { self }
     func stroke(style: StrokeStyle) -> some View { self }
     func stroke(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { self }
+    func strokeBorder(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { self }
     func inset(by amount: CGFloat) -> Self { self }
 }
 public extension List {
