@@ -20,34 +20,38 @@ struct RootView: View {
     }
 
     var body: some View {
-        ZStack {
-            Palette.ink.ignoresSafeArea()
-            // TuneFree 标志性流体红晕：随当前封面主色流动（实验性开关可增强）。
-            // 固定全屏并裁剪，避免 520pt 的流体圆把根布局撑宽导致整页左右被裁。
-            FluidBackdrop(player: player)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+        // 用 GeometryReader 把根容器锁死在屏幕宽度：
+        // maxWidth:.infinity 不会限制子视图 ideal 宽度，520pt 流体圆会把整页撑宽并左移，
+        // 导致标题/卡片被裁、底栏点击命中错位。固定 width/height 后布局与命中完全对齐屏幕。
+        GeometryReader { g in
+            ZStack {
+                Palette.ink.ignoresSafeArea()
+                FluidBackdrop(player: player)
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
 
-            VStack(spacing: 0) {
-                TabView(selection: $tab) {
-                    RecommendView(player: player, onOpenSearch: { tab = 3 }).tag(0)
-                    LibraryView(player: player, onSettings: { showSettings = true },
-                                onLogin: { showLogin = LoginTarget(id: $0) }).tag(1)
-                    ProfileView(player: player, accounts: accounts,
-                                onSettings: { showSettings = true },
-                                onLogin: { showLogin = LoginTarget(id: $0) }).tag(2)
-                    ExploreView(player: player, onOpenSearch: {}).tag(3)
+                VStack(spacing: 0) {
+                    TabView(selection: $tab) {
+                        RecommendView(player: player, onOpenSearch: { tab = 3 }).tag(0)
+                        LibraryView(player: player, onSettings: { showSettings = true },
+                                    onLogin: { showLogin = LoginTarget(id: $0) }).tag(1)
+                        ProfileView(player: player, accounts: accounts,
+                                    onSettings: { showSettings = true },
+                                    onLogin: { showLogin = LoginTarget(id: $0) }).tag(2)
+                        ExploreView(player: player, onOpenSearch: {}).tag(3)
+                    }
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+
+                    if player.current != nil { MiniPlayer(player: player, onOpen: { showPlayer = true }) }
+                    CapsuleTabBar(tab: $tab, glass: player.experimental.liquidGlassChrome)
+                        .zIndex(1)
                 }
-                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-
-                if player.current != nil { MiniPlayer(player: player, onOpen: { showPlayer = true }) }
-                CapsuleTabBar(tab: $tab, glass: player.experimental.liquidGlassChrome)
+                .frame(width: g.size.width, height: g.size.height)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: g.size.width, height: g.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $showSettings) {
             SettingsView(accounts: accounts, player: player, onLogin: { showLogin = LoginTarget(id: $0) })
         }
@@ -181,7 +185,10 @@ struct MiniPlayer: View {
                         .frame(width: 40, height: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.current?.name ?? "").font(TypeRole.cardTitle).lineLimit(1)
-                        Text(player.current?.artists ?? "").font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(player.errorMessage ?? (player.current?.artists ?? ""))
+                            .font(TypeRole.caption)
+                            .foregroundStyle(player.errorMessage == nil ? Color.secondary : Palette.accent)
+                            .lineLimit(1)
                     }
                     Spacer()
                     if player.loading {

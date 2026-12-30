@@ -82,6 +82,7 @@ struct RecommendView: View {
                 }.buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, Palette.S.page)
+            .zIndex(1)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {

@@ -48,6 +48,18 @@ struct PlayerView: View {
 
                         Spacer(minLength: 8)
                         titleBlock
+                        if let err = player.errorMessage {
+                            HStack(spacing: 7) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 12)).foregroundStyle(Palette.accent)
+                                Text(err).font(.system(size: 12)).foregroundStyle(.white).lineLimit(2)
+                                Spacer(minLength: 4)
+                                Button("重试") { player.retry() }
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Palette.accent)
+                            }
+                            .padding(.horizontal, 24).padding(.top, 6)
+                        }
                         progressBlock
                         controls
                         volumeBlock

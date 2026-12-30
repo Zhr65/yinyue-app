@@ -65,6 +65,12 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
         playTrack(first, context: list)
     }
 
+    func retry() {
+        guard let t = current else { return }
+        errorMessage = nil
+        Task { await loadAndPlay(t) }
+    }
+
     func togglePlay() {
         if let p = player {
             if p.isPlaying { p.pause(); playing = false }
@@ -140,11 +146,14 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
         let cookies = accounts.cookiesByProvider
         do {
-            let info = try await MusicSources.play(track, quality: experimental.rhythmReactive ? "flac" : "320k", cookies: cookies)
+            // 固定请求 320k MP3/AAC：iOS AVAudioPlayer 不解码 FLAC，
+            // 「音乐节奏响应」只影响流体脉动，不改变音质以免播放失败。
+            let info = try await MusicSources.play(track, quality: "320k", cookies: cookies)
             guard let url = URL(string: info.url) else { throw SourceError.unavailable("地址无效") }
             var req = URLRequest(url: url)
             info.headers.forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
             let data = try await URLSession.shared.data(for: req).0
+            guard !data.isEmpty else { throw SourceError.unavailable("音频数据为空") }
             let p = try AVAudioPlayer(data: data)
             p.volume = Float(max(0, min(1, volume)))
             p.isMeteringEnabled = true
@@ -159,10 +168,36 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
             qualityLabel = info.sourceUsed.isEmpty ? info.quality : "\(info.sourceUsed) · \(info.quality)"
             sourceHint = "已切至 \(info.sourceUsed.isEmpty ? "最佳音源" : info.sourceUsed)"
             dominantColor = Self.colorFrom(cover: track.coverURL)
+            errorMessage = nil
             Task { await loadLyrics(track) }
         } catch {
-            errorMessage = error.localizedDescription
-            sourceHint = nil
+            // 若 320k 解码失败，再尝试 128k（部分平台返回不兼容编码）
+            if let low = try? await MusicSources.play(track, quality: "128k", cookies: cookies),
+               let lurl = URL(string: low.url),
+               let ldata = try? await URLSession.shared.data(for: {
+                   var r = URLRequest(url: lurl)
+                   low.headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
+                   return r
+               }()).0,
+               let lp = try? AVAudioPlayer(data: ldata) {
+                lp.isMeteringEnabled = true
+                lp.delegate = self
+                _ = lp.prepareToPlay()
+                player = lp
+                _ = lp.play()
+                playing = true
+                position = 0
+                duration = lp.duration
+                startTimer()
+                qualityLabel = "128k · 降级播放"
+                sourceHint = "已切至兼容音质"
+                errorMessage = nil
+                dominantColor = Self.colorFrom(cover: track.coverURL)
+                Task { await loadLyrics(track) }
+            } else {
+                errorMessage = "播放失败：\(error.localizedDescription)"
+                sourceHint = nil
+            }
         }
         loading = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
