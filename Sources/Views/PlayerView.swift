@@ -66,7 +66,7 @@ struct PlayerView: View {
     private func panelContent(side: CGFloat) -> some View {
         switch panel {
         case 1:
-            LyricsView(text: player.lyrics, accent: Palette.accent)
+            LyricsView(text: player.lyrics, accent: Palette.accent, position: player.position)
         case 2:
             queuePanel
         case 3:
@@ -303,25 +303,49 @@ struct PlayerMoreSheet: View {
 struct LyricsView: View {
     let text: String
     let accent: Color
-    private let focus = 3
+    var position: Double = 0
+
+    /// 解析 LRC 时间轴，返回 (秒, 文本)；无时间戳的行保留原顺序。
+    private var lines: [(time: Double, text: String)] {
+        var out: [(Double, String)] = []
+        for raw in text.split(separator: "\n") {
+            let s = String(raw).trimmingCharacters(in: .whitespaces)
+            if s.isEmpty { continue }
+            if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
+                let stamp = String(s[s.index(after: s.startIndex)..<close])
+                let parts = stamp.split(separator: ":")
+                if parts.count == 2, let m = Double(parts[0]), let sec = Double(parts[1]) {
+                    let body = String(s[s.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+                    if !body.isEmpty { out.append((m * 60 + sec, body)) }
+                    continue
+                }
+            }
+            out.append((-1, s.replacingOccurrences(of: #"^\[[^\]]+\]"#, with: "", options: .regularExpression)))
+        }
+        return out
+    }
+
+    private var focus: Int {
+        var idx = 0
+        for (i, line) in lines.enumerated() where line.time >= 0 {
+            if line.time <= position { idx = i } else { break }
+        }
+        return idx
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
-                if text.isEmpty {
+                if lines.isEmpty {
                     Text("暂无歌词").foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(text.split(separator: "\n").prefix(40).enumerated()), id: \.offset) { i, line in
-                        let s = String(line)
-                        if s.hasPrefix("[") {
-                            let body = s.replacingOccurrences(of: #"^\[[^\]]+\]"#, with: "", options: .regularExpression)
-                            Text(body)
-                                .font(.system(size: i == focus ? 26 : 22, weight: .bold))
-                                .foregroundStyle(.white.opacity(i == focus ? 1.0 : 0.38))
-                                .blur(radius: i == focus ? 0 : (abs(i - focus) > 1 ? 2.2 : 1.1))
-                                .scaleEffect(i == focus ? 1.02 : 1.0)
-                                .animation(.easeInOut(duration: 1.0), value: i == focus)
-                        }
+                    ForEach(Array(lines.prefix(60).enumerated()), id: \.offset) { i, line in
+                        Text(line.text)
+                            .font(.system(size: i == focus ? 26 : 22, weight: .bold))
+                            .foregroundStyle(.white.opacity(i == focus ? 1.0 : 0.38))
+                            .blur(radius: i == focus ? 0 : (abs(i - focus) > 1 ? 2.2 : 1.1))
+                            .scaleEffect(i == focus ? 1.02 : 1.0)
+                            .animation(.easeInOut(duration: 1.0), value: i == focus)
                     }
                 }
             }

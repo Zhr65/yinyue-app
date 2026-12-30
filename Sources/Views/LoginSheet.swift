@@ -18,10 +18,10 @@ struct LoginSheet: View {
     @State private var pollTask: Task<Void, Never>?
 
     init(initial provider: String = "wy") {
-        _provider = State(initialValue: provider)
+        _provider = State(initialValue: (provider == "wy" || provider == "qq") ? provider : "wy")
     }
 
-    private var providers: [String] { ["wy", "qq", "qs"] }
+    private var providers: [String] { ["wy", "qq"] }
 
     var body: some View {
         NavigationStack {
@@ -179,7 +179,7 @@ struct LoginSheet: View {
                         }
                     }
                 } else {
-                    state = "汽水原生 Guard 尚未闭环，请先用网易云或 QQ"
+                    state = "请使用网易云或 QQ 扫码登录"
                 }
             } catch is CancellationError { return }
             catch { state = "\(error.localizedDescription)" }

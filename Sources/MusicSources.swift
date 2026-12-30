@@ -9,7 +9,7 @@ enum MusicSources {
 
     // MARK: - 聚合搜索
 
-    /// 并行请求多个内置源，按轮询合并。
+    /// 并行请求网易云 / QQ / 酷我三大实测主源，按轮询合并去重。
     static func search(_ keyword: String, limit: Int = 30,
                        cookies: [String: [String: String]] = [:]) async -> [Track] {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -18,9 +18,8 @@ enum MusicSources {
         async let wy = neteaseSearch(kw, limit: limit, cookie: cookies["wy"] ?? [:])
         async let qq = qqSearch(kw, limit: limit, cookie: cookies["qq"] ?? [:])
         async let kwResult = kuwoSearch(kw, limit: limit)
-        async let gd = gdSearch(kw, limit: limit)
 
-        let lists = await [wy, qq, kwResult, gd]
+        let lists = await [wy, qq, kwResult]
         var out = [Track]()
         var seen = Set<String>()
         var idx = 0
@@ -44,7 +43,7 @@ enum MusicSources {
         return out
     }
 
-    /// 跨平台去重键：规范化歌名 + 首位歌手，保留先出现的源（wy > qq > kw > gd）。
+    /// 跨平台去重键：规范化歌名 + 首位歌手，保留先出现的源（wy > qq > kw）。
     private static func dedupeKey(_ t: Track) -> String {
         func norm(_ s: String) -> String {
             s.lowercased()
@@ -54,7 +53,8 @@ enum MusicSources {
         return norm(t.name) + "|" + norm(primary)
     }
 
-    /// 播放地址：优先自研客户端协议，失败自动降级到 GDStudio 聚合源（换源透明化）。
+    /// 播放地址：原平台直连优先；失败按「歌名 + 歌手」跨平台自愈，
+    /// 顺序为酷我（VIP 兜底实测可用）→ QQ → 网易云 → GDStudio → 汽水。
     static func play(_ track: Track, quality: String = "320k",
                      cookies: [String: [String: String]] = [:]) async throws -> PlayInfo {
         var errors: [String] = []
@@ -70,20 +70,48 @@ enum MusicSources {
             errors.append("酷我")
         default: break
         }
-        // 自愈切源 1：GDStudio 直接用原 id
-        if let p = try? await gdPlay(track, quality: quality) { return p }
-        // 自愈切源 2：按「歌名 + 歌手」在聚合源里找同曲，再取地址
-        for alt in await gdSearch(matchQuery(track), limit: 8).prefix(3) {
-            let gdTrack = Track(id: alt.id, source: "gd", name: alt.name,
-                                artists: alt.artists, album: alt.album,
-                                coverURL: alt.coverURL,
-                                duration: alt.duration, quality: quality)
-            if let p = try? await gdPlay(gdTrack, quality: quality) {
-                return PlayInfo(url: p.url, format: p.format, bitrate: p.bitrate,
-                                quality: p.quality, headers: p.headers,
-                                sourceUsed: "星海聚合 · 自愈切源")
+        let query = matchQuery(track)
+        // 自愈 1：酷我跨平台兜底（VIP 歌实测可用）
+        if track.source != "kw" {
+            for alt in await kuwoSearch(query, limit: 6).prefix(3) {
+                let t = Track(id: alt.id, source: "kw", name: alt.name, artists: alt.artists,
+                              album: alt.album, coverURL: alt.coverURL, duration: alt.duration, quality: quality)
+                if let p = try? await kuwoPlay(t) {
+                    return PlayInfo(url: p.url, format: p.format, bitrate: p.bitrate,
+                                    quality: p.quality, headers: p.headers,
+                                    sourceUsed: "酷我 · 自愈切源")
+                }
             }
+            errors.append("酷我自愈")
         }
+        // 自愈 2：QQ / 网易云同曲
+        if track.source != "qq" {
+            for alt in await qqSearch(query, limit: 6, cookie: cookies["qq"] ?? [:]).prefix(3) {
+                let t = Track(id: alt.id, source: "qq", name: alt.name, artists: alt.artists,
+                              album: alt.album, coverURL: alt.coverURL, duration: alt.duration,
+                              quality: quality, mid: alt.mid)
+                if let p = try? await qqPlay(t, quality: quality, cookie: cookies["qq"] ?? [:]) {
+                    return PlayInfo(url: p.url, format: p.format, bitrate: p.bitrate,
+                                    quality: p.quality, headers: p.headers,
+                                    sourceUsed: "QQ 音乐 · 自愈切源")
+                }
+            }
+            errors.append("QQ 自愈")
+        }
+        if track.source != "wy" {
+            for alt in await neteaseSearch(query, limit: 6, cookie: cookies["wy"] ?? [:]).prefix(3) {
+                let t = Track(id: alt.id, source: "wy", name: alt.name, artists: alt.artists,
+                              album: alt.album, coverURL: alt.coverURL, duration: alt.duration, quality: quality)
+                if let p = try? await neteasePlay(t, quality: quality, cookie: cookies["wy"] ?? [:]) {
+                    return PlayInfo(url: p.url, format: p.format, bitrate: p.bitrate,
+                                    quality: p.quality, headers: p.headers,
+                                    sourceUsed: "网易云 · 自愈切源")
+                }
+            }
+            errors.append("网易云自愈")
+        }
+        // 末级兜底
+        if let p = try? await gdPlay(track, quality: quality) { return p }
         if let p = try? await qishuiPlay(track) { return p }
         throw SourceError.unavailable(errors.isEmpty ? "所有音源" : errors.joined(separator: " / "))
     }
@@ -99,12 +127,6 @@ enum MusicSources {
         default: break
         }
         if let l = await gdLyrics(track), !l.isEmpty { return l }
-        // 自愈：按歌名 + 歌手找同曲歌词
-        for alt in await gdSearch(matchQuery(track), limit: 6).prefix(4) {
-            let gdTrack = Track(id: alt.id, source: "gd", name: alt.name,
-                                artists: alt.artists, album: alt.album)
-            if let l = await gdLyrics(gdTrack), !l.isEmpty { return l }
-        }
         return nil
     }
 

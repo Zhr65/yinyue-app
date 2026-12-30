@@ -406,11 +406,14 @@ def main():
         if i < rounds:
             time.sleep(2)
     print("\n=== SUMMARY ===")
+    # 末级兜底源 GDStudio / 汽水 H5 受外网风控影响，作为观测信号而非必过项；
+    # 生产路径为网易云 / QQ / 酷我三大主源。
+    optional = {"gd.search", "gd.url", "qs.h5"}
     all_ok = True
     for name in sorted(results):
         r = results[name]
-        status = "OK" if r["fail"] == 0 else "FAIL"
-        if r["fail"]:
+        status = "OK" if r["fail"] == 0 else ("OPT" if name in optional else "FAIL")
+        if r["fail"] and name not in optional:
             all_ok = False
         print(f"  {status:4} {name:14} pass={r['pass']:2} fail={r['fail']:2}  {r['detail']}")
     print(f"\nRESULT: {'ALL PASS' if all_ok else 'HAS FAILURES'}")
