@@ -49,7 +49,7 @@ jobs:
 
   build:
     needs: [core-tests]
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
