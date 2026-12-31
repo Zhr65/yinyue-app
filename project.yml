@@ -32,7 +32,7 @@ targets:
         INFOPLIST_FILE: Sources/Info.plist
 
   YinyueUITests:
-    type: ui-test-target
+    type: ui-test-bundle
     platform: iOS
     sources:
       - path: UITests
