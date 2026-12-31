@@ -161,8 +161,11 @@ struct CapsuleTabBar: View {
                     .foregroundStyle(tab == i ? Palette.codaAccent : .secondary)
                     .background(tab == i ? Palette.codaAccent.opacity(0.12) : .clear,
                                 in: Capsule())
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainButtonStyle())
+                .accessibilityIdentifier("tab_\(i)")
+                .accessibilityLabel(items[i].1)
             }
         }
         .padding(5)
