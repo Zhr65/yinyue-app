@@ -398,6 +398,7 @@ public extension View {
     func scaledToFit() -> some View { self }
     func scaledToFill() -> some View { self }
     func accessibilityLabel(_ s: String) -> some View { self }
+    func accessibilityIdentifier(_ s: String) -> some View { self }
     func accessibilityValue(_ s: String) -> some View { self }
     func accessibilityHint(_ s: String) -> some View { self }
     func labelsHidden() -> some View { self }
