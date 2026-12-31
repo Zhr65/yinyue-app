@@ -32,7 +32,7 @@ targets:
         INFOPLIST_FILE: Sources/Info.plist
 
   YinyueUITests:
-    type: ui-test-bundle
+    type: bundle.ui-testing
     platform: iOS
     sources:
       - path: UITests
@@ -43,3 +43,23 @@ targets:
         TEST_TARGET_NAME: Yinyue
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Yinyue.app/Yinyue"
         PRODUCT_BUNDLE_IDENTIFIER: com.yinyue.ios.UITests
+
+schemes:
+  Yinyue:
+    build:
+      targets:
+        Yinyue: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - YinyueUITests
+  YinyueUITests:
+    build:
+      targets:
+        YinyueUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - YinyueUITests
