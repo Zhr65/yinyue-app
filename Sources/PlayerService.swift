@@ -149,7 +149,8 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
             // 固定请求 320k MP3/AAC：iOS AVAudioPlayer 不解码 FLAC，
             // 「音乐节奏响应」只影响流体脉动，不改变音质以免播放失败。
             let info = try await MusicSources.play(track, quality: "320k", cookies: cookies)
-            guard let url = URL(string: info.url) else { throw SourceError.unavailable("地址无效") }
+            let secureURL = info.url.hasPrefix("http://") ? "https://" + info.url.dropFirst(7) : info.url
+            guard let url = URL(string: secureURL) else { throw SourceError.unavailable("地址无效") }
             var req = URLRequest(url: url)
             info.headers.forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
             let data = try await URLSession.shared.data(for: req).0
@@ -173,7 +174,7 @@ final class PlayerService: NSObject, ObservableObject, AVAudioPlayerDelegate {
         } catch {
             // 若 320k 解码失败，再尝试 128k（部分平台返回不兼容编码）
             if let low = try? await MusicSources.play(track, quality: "128k", cookies: cookies),
-               let lurl = URL(string: low.url),
+               let lurl = URL(string: low.url.hasPrefix("http://") ? "https://" + low.url.dropFirst(7) : low.url),
                let ldata = try? await URLSession.shared.data(for: {
                    var r = URLRequest(url: lurl)
                    low.headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }

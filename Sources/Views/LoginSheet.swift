@@ -49,8 +49,8 @@ struct LoginSheet: View {
                     }
 
                     Text(provider == "qq"
-                         ? (qqChannel == "qqmusic" ? "使用 QQ 音乐 App 扫码登录" : "使用手机 QQ 扫码登录")
-                         : "使用\(PlatformPalette.name(provider)) App 扫码登录")
+                         ? (qqChannel == "qqmusic" ? "请用 QQ 音乐 App 扫一扫（微信/系统扫一扫无法识别）" : "请用手机 QQ 扫一扫")
+                         : "请用\(PlatformPalette.name(provider)) App 扫一扫")
                         .font(TypeRole.caption).foregroundStyle(.secondary)
 
                     ZStack {
@@ -105,7 +105,7 @@ struct LoginSheet: View {
                     guard !key.isEmpty else { throw SourceError.unavailable("网易云") }
                     unikey = key
                     qrData = "https://music.163.com/login?codekey=\(key)"
-                    state = "打开网易云音乐 App，扫一扫登录"
+                    state = "请用网易云音乐 App 扫一扫登录"
                     while !Task.isCancelled {
                         try await Task.sleep(nanoseconds: 1_500_000_000)
                         let r = try await MusicSources.neteaseQRCheck(key)
@@ -130,7 +130,7 @@ struct LoginSheet: View {
                     qrImage = UIImage(data: qr.image)
                     state = "正在连接 QQ 音乐…"
                     let result = try await QQMusicAppLogin.wait(qr, onSubscribed: {
-                        state = "等待使用 QQ 音乐 App 扫码"
+                        state = "请用 QQ 音乐 App 扫一扫"
                     }, onScanned: {
                         state = "已扫码，请在 QQ 音乐 App 中确认"
                     })
@@ -149,7 +149,7 @@ struct LoginSheet: View {
                 } else if provider == "qq" {
                     let (data, sig, cookies) = try await qqCreateQR()
                     qrImage = UIImage(data: data)
-                    state = "打开手机 QQ，扫一扫登录"
+                    state = "请用手机 QQ 扫一扫登录"
                     var jar = cookies
                     while !Task.isCancelled {
                         try await Task.sleep(nanoseconds: 2_000_000_000)

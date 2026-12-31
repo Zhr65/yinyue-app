@@ -256,7 +256,9 @@ enum MusicSources {
             guard let json = try? await postForm(url, form: enc, headers: h),
                   let rows = json["data"] as? [[String: Any]], let row = rows.first,
                   let u = row["url"] as? String, !u.isEmpty else { continue }
-            return PlayInfo(url: u, format: (row["type"] as? String) ?? "mp3",
+            // 网易云 CDN 常返回 http://，真机 ATS 会拦截；126.net 支持 https，统一升级。
+            let secure = u.hasPrefix("http://") ? "https://" + u.dropFirst(7) : u
+            return PlayInfo(url: secure, format: (row["type"] as? String) ?? "mp3",
                             bitrate: (row["br"] as? NSNumber)?.intValue ?? br,
                             quality: quality, sourceUsed: "网易云")
         }

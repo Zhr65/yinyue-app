@@ -33,16 +33,11 @@ struct RootView: View {
                     .allowsHitTesting(false)
 
                 VStack(spacing: 0) {
-                    TabView(selection: $tab) {
-                        RecommendView(player: player, onOpenSearch: { tab = 3 }).tag(0)
-                        LibraryView(player: player, onSettings: { showSettings = true },
-                                    onLogin: { showLogin = LoginTarget(id: $0) }).tag(1)
-                        ProfileView(player: player, accounts: accounts,
-                                    onSettings: { showSettings = true },
-                                    onLogin: { showLogin = LoginTarget(id: $0) }).tag(2)
-                        ExploreView(player: player, onOpenSearch: {}).tag(3)
-                    }
-                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                    // 不用 PageTabViewStyle：其横向分页 UIScrollView 在 iOS 16 会把命中区
+                    // 向下扩张，吞掉紧挨其下的胶囊底栏点击（表现为只能左右滑、点 tap 无反应）。
+                    currentPage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
 
                     if player.current != nil { MiniPlayer(player: player, onOpen: { showPlayer = true }) }
                     CapsuleTabBar(tab: $tab, glass: player.experimental.liquidGlassChrome)
@@ -126,6 +121,19 @@ struct FluidLayer: View {
         .animation(.easeInOut(duration: 8).repeatForever(autoreverses: true), value: drift)
         .onAppear { drift = true }
         .ignoresSafeArea()
+    }
+}
+
+private extension RootView {
+    @ViewBuilder
+    var currentPage: some View {
+        if tab == 0 { RecommendView(player: player, onOpenSearch: { tab = 3 }) }
+        if tab == 1 { LibraryView(player: player, onSettings: { showSettings = true },
+                                  onLogin: { showLogin = LoginTarget(id: $0) }) }
+        if tab == 2 { ProfileView(player: player, accounts: accounts,
+                                  onSettings: { showSettings = true },
+                                  onLogin: { showLogin = LoginTarget(id: $0) }) }
+        if tab == 3 { ExploreView(player: player, onOpenSearch: {}) }
     }
 }
 
